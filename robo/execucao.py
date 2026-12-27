@@ -1,6 +1,7 @@
 """O que o painel usa para comandar o robô: neste PC (Local) ou pela fila (Nuvem)."""
 import csv
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,7 +14,9 @@ from . import cadastro
 from .fila import VALIDADE_PEDIDO, segundos_desde
 
 RAIZ = Path(__file__).parent.parent
-EXECUCOES = RAIZ / "dados" / "execucoes"
+PROGRAMA = getattr(sys, "frozen", False)  # RoboFretes.exe
+EXECUCOES = (Path(os.environ["LOCALAPPDATA"]) / "RoboFretes" if PROGRAMA
+             else RAIZ / "dados") / "execucoes"
 ATIVOS = ("aguardando", "contagem", "rodando")
 
 
@@ -66,7 +69,8 @@ def abrir_processo(config, pasta=None):
     pasta.mkdir(parents=True)
     (pasta / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     with open(pasta / "saida.txt", "w", encoding="utf-8") as saida:
-        p = subprocess.Popen([sys.executable, "-m", "robo.executar", str(pasta)], cwd=RAIZ,
+        comando = ["--executar"] if PROGRAMA else ["-m", "robo.executar"]
+        p = subprocess.Popen([sys.executable, *comando, str(pasta)], cwd=pasta if PROGRAMA else RAIZ,
                              stdout=saida, stderr=subprocess.STDOUT,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return p, pasta

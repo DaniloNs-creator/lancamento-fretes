@@ -16,13 +16,15 @@ O robô roda em um único computador, onde o SAP fica aberto.
        fila_token = "..."
 
    Opcional: `senha = "..."` para exigir senha. Sem ela, quem tiver o link consegue lançar.
-3. No computador do SAP, com Python instalado, copie esta pasta, abra `robo.bat` e cole o token.
-   Ele fica no Gerenciador de Credenciais do Windows. Para trocar: `robo.bat --token`.
+3. Na máquina onde o SAP abre, baixe um único arquivo, abra e cole o token:
+   https://github.com/DaniloNs-creator/lancamento-fretes/releases/latest/download/RoboFretes.exe
+
+   Não precisa de Python nem de instalação. O token fica no Gerenciador de Credenciais do Windows.
+   Use um robô só por fila.
 
 ## No dia a dia
-Deixe `robo.bat` aberto, o SAP logado, maximizado e a tela desbloqueada. O robô busca a versão
-nova deste repositório sempre que é aberto. Para interromper na hora, leve o mouse ao canto
-superior esquerdo. Comece pelo **modo teste** e depois rode com **Máximo de CT-e = 1**.
+Deixe o RoboFretes aberto, o SAP logado e maximizado e a tela desbloqueada.
+Para interromper na hora, leve o mouse ao canto superior esquerdo. Comece pelo **modo teste** e depois rode com **Máximo de CT-e = 1**.
 
 Sem o site: `iniciar.bat` abre o mesmo painel direto no computador do SAP.
 
@@ -40,5 +42,7 @@ Se algo mudar, o robô para com "não encontrei…" e guarda a tela em `dados/ex
 
 ## Testes
 `python -m pytest tests` (precisa de `tests/quadros`, telas reais que não vão para o Git).
+
+O programa é gerado pelo GitHub Actions a cada mudança no robô (`.github/workflows/robo.yml`).
 
 Para ver o site com tudo simulado: `streamlit run tests/demo_nuvem.py`.

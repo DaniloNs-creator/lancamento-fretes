@@ -1,0 +1,26 @@
+name: RoboFretes.exe
+on:
+  push:
+    branches: [main]
+    paths: ["robo/**", "RoboFretes.py", "requirements-robo.txt", ".github/workflows/robo.yml"]
+permissions:
+  contents: write
+concurrency: robo
+jobs:
+  gerar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-robo.txt
+      - run: pyinstaller --noconfirm --onefile --windowed --name RoboFretes --add-data "robo/assets;robo/assets" --hidden-import keyring.backends.Windows RoboFretes.py
+      - name: Autoteste
+        run: |
+          $p = Start-Process dist/RoboFretes.exe --autoteste -PassThru -Wait
+          if ($p.ExitCode -ne 0) { Get-Content autoteste.txt; throw "autoteste falhou: $($p.ExitCode)" }
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "robo-${{ github.run_number }}" dist/RoboFretes.exe --title "RoboFretes ${{ github.run_number }}" --notes "Abra na maquina do SAP. Nao precisa instalar." --latest

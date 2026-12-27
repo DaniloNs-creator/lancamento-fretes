@@ -1,17 +1,11 @@
 """Robô de plantão: fica aberto no computador do SAP e executa os pedidos do site.
-
-python -m robo.agente
+Quem o usa é a janela do RoboFretes.exe (robo/programa.py).
 """
-import getpass
-import os
-import sys
 import time
 
 from .execucao import EXECUCOES, abrir_processo, ler_pasta, validar
-from .fila import VALIDADE_PEDIDO, ErroFila, Fila, GitHub, agora, segundos_desde
+from .fila import VALIDADE_PEDIDO, ErroFila, agora, segundos_desde
 
-REPO_FILA = os.environ.get("FRETES_REPO", "DaniloNs-creator/lancamento-fretes-sap")
-SERVICO = "LancamentoFretesSAP"
 
 
 class Agente:
@@ -73,7 +67,7 @@ class Agente:
         e.update(estado="contagem", contagem=cfg["espera"], inicio=agora())
         if not self._enviar(e):
             return
-        self.avisar(f"Pedido {n} recebido. Deixe o SAP na frente e não mexa no mouse.")
+        self.avisar(f"Pedido {n} recebido. Lançando no SAP.")
         processo, pasta = self.abrir(cfg, self.base / f"pedido-{n}-{int(time.time())}")
         enviado, ultimo_envio, ultima_consulta = None, self.relogio(), self.relogio()
         while True:
@@ -103,42 +97,3 @@ class Agente:
             e.update(estado="erro", mensagem="O robô fechou no meio. Confira o último CT-e no SAP.")
         self._encerrar(e, e["estado"], e["mensagem"])
         self.avisar(f"Pedido {n}: {e['mensagem']}")
-
-
-def obter_token():
-    import keyring  # Gerenciador de Credenciais do Windows
-    token = keyring.get_password(SERVICO, "github")
-    if not token or "--token" in sys.argv:
-        print("Cole o token do GitHub (não aparece na tela) e tecle Enter:")
-        token = getpass.getpass("Token: ").strip()
-        Fila(GitHub(REPO_FILA, token)).dar_sinal()  # só guarda se funcionar
-        keyring.set_password(SERVICO, "github", token)
-    return token
-
-
-def main():
-    try:
-        agente = Agente(Fila(GitHub(REPO_FILA, obter_token())))
-        agente.recuperar()
-    except ErroFila as e:
-        sys.exit(f"{e} Rode de novo com: robo.bat --token")
-    print("Robô de plantão. Deixe esta janela aberta, o SAP logado e a tela desbloqueada.")
-    falha = False
-    while True:
-        try:
-            agente.ciclo()
-            if falha:
-                print("Conexão restabelecida.")
-            falha = False
-        except ErroFila as e:
-            if not falha:
-                print(f"Aviso: {e} Vou continuar tentando.")
-            falha = True
-        time.sleep(30 if falha else 5)
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        print("Robô desligado.")

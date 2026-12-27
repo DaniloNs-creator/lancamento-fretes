@@ -10,3 +10,7 @@ tests/test_visao.py
 
 # Senhas e tokens
 .streamlit/secrets.toml
+
+build/
+dist/
+*.spec

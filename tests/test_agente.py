@@ -1,15 +1,12 @@
 """Caminho completo: site -> fila -> robô -> SAP simulado -> fila -> site."""
-import io
 import json
 import threading
 import time
-import zipfile
 
 import pytest
 
 from github_falso import GitHubFalso
 from robo.agente import Agente
-from robo.atualizar import aplicar
 from robo.execucao import ATIVOS, Nuvem, ler_pasta, validar
 from robo.executar import rodar
 from robo.fila import Fila
@@ -113,17 +110,6 @@ def test_corpo_grande_cabe_na_issue():
     r = [{"numero": str(i), "situacao": "Lançado", "obs": "x" * 40} for i in range(2000)]
     f.atualizar(n, {"resultados": r + [{"numero": "9", "situacao": "Erro", "obs": ""}], "estado": "rodando"})
     assert len(api.issues[0]["body"]) < 65536 and len(f.obter(n)["resultados"]) == 1
-
-
-def test_atualizacao_preserva_dados(tmp_path):
-    m = io.BytesIO()
-    with zipfile.ZipFile(m, "w") as z:
-        for n in ("app.py", "robo/agente.py", "robo.bat", "dados/x.json", "robo/../../fora.py"):
-            z.writestr("repo-main/" + n, "novo")
-    (tmp_path / "dados").mkdir()
-    (tmp_path / "dados/x.json").write_text("meu")
-    assert aplicar(m.getvalue(), tmp_path) == 2
-    assert (tmp_path / "dados/x.json").read_text() == "meu" and not (tmp_path / "robo.bat").exists()
 
 
 def test_robo_abrindo_conta_como_ativo(tmp_path):

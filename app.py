@@ -232,7 +232,7 @@ with aba_novo:
 
     ativos = [t for t in todas if t.ativo]
     if not online:
-        st.warning("O robô está offline. Ligue o computador do SAP e abra o robô para iniciar.")
+        st.warning("O robô está offline. Abra o RoboFretes na máquina do SAP para liberar o Iniciar.")
     if not teste and not ativa:
         st.caption("Lançamento real: todos os CT-e com bolinha vermelha do período serão lançados.")
     if st.button("Iniciar teste" if teste else "Iniciar lançamento", type="primary",
