@@ -13,6 +13,8 @@ from robo.fila import ErroFila, Fila, GitHub, segundos_desde
 
 NUVEM = sys.platform != "win32" or "FRETES_NUVEM" in os.environ
 BRASILIA = timezone(timedelta(hours=-3))
+PROGRAMA = ("https://github.com/DaniloNs-creator/lancamento-fretes/releases/latest/download/"
+            "RoboFretes.exe")
 COLUNAS = {"hora": "Hora", "transportadora": "Transportadora", "numero": "CT-e",
            "situacao": "Situação", "pedido": "Pedido", "item": "Item", "obs": "Observação"}
 
@@ -162,7 +164,7 @@ except ErroFila as erro:
 ativa = bool(atual and atual["estado"] in ATIVOS)
 html(visual.topo(online if NUVEM else "local"))
 
-aba_novo, aba_historico = st.tabs(["Lançamento", "Histórico"])
+aba_novo, aba_historico, aba_baixar = st.tabs(["Lançamento", "Histórico", "Baixar aplicativo"])
 
 
 @st.fragment(run_every=1 if ativa else None)
@@ -232,7 +234,7 @@ with aba_novo:
 
     ativos = [t for t in todas if t.ativo]
     if not online:
-        st.warning("O robô está offline. Abra o RoboFretes na máquina do SAP para liberar o Iniciar.")
+        st.warning("O robô está offline. Abra o RoboFretes na máquina do SAP. Ele está na aba Baixar aplicativo.")
     if not teste and not ativa:
         st.caption("Lançamento real: todos os CT-e com bolinha vermelha do período serão lançados.")
     if st.button("Iniciar teste" if teste else "Iniciar lançamento", type="primary",
@@ -276,3 +278,22 @@ with aba_historico:
                 st.download_button("Exportar resultado (CSV)",
                                    df.to_csv(index=False, sep=";").encode("utf-8-sig"),
                                    "resultado_fretes.csv", "text/csv", icon=":material/table_view:")
+
+with aba_baixar, st.container(key="cartao_baixar"):
+    html(visual.titulo("Baixar aplicativo", "RoboFretes para Windows, cerca de 80 MB. Não precisa instalar. "
+                       "Use só na máquina onde o SAP abre, uma única vez."))
+    st.link_button("Baixar RoboFretes.exe", PROGRAMA, type="primary", icon=":material/download:")
+    st.markdown("""
+**Depois de baixar**
+1. Abra o arquivo `RoboFretes.exe`.
+2. Cole a chave do GitHub e clique em **Conectar**.
+3. Deixe o programa aberto e volte à aba **Lançamento**.
+
+**Se o Edge disser que o arquivo "não costuma ser baixado"**
+
+O aviso aparece porque o programa é novo e não tem assinatura digital.
+1. Passe o mouse sobre o arquivo na lista de downloads e clique nos três pontos (**...**).
+2. Escolha **Manter** (*Keep*), depois **Mostrar mais** e **Manter assim mesmo** (*Keep anyway*).
+
+Se essa opção não aparecer, a empresa bloqueia programas novos: peça a liberação à TI.
+""")
