@@ -2,6 +2,7 @@ import hmac
 import os
 import sys
 import time
+import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -97,6 +98,16 @@ def situacao():
 @st.cache_data(ttl=20, show_spinner=False)
 def historico():
     return robo.historico()
+
+
+@st.cache_resource(ttl=3600, max_entries=1, show_spinner=False)
+def programa():
+    """Só é buscado no clique; depois sai da memória do site."""
+    with urllib.request.urlopen(PROGRAMA, timeout=60) as resposta:
+        dados = resposta.read()
+        if len(dados) != int(resposta.headers["Content-Length"]) or dados[:2] != b"MZ":
+            raise OSError("programa incompleto")
+    return dados
 
 
 def quando(iso):
@@ -282,7 +293,10 @@ with aba_historico:
 with aba_baixar, st.container(key="cartao_baixar"):
     html(visual.titulo("Baixar aplicativo", "RoboFretes para Windows, cerca de 80 MB. Não precisa instalar. "
                        "Use só na máquina onde o SAP abre, uma única vez."))
-    st.link_button("Baixar RoboFretes.exe", PROGRAMA, type="primary", icon=":material/download:")
+    st.download_button("Baixar RoboFretes.exe", programa, "RoboFretes.exe",
+                       "application/octet-stream", type="primary", on_click="ignore",
+                       icon=":material/download:")
+    st.caption("Depois do clique, o arquivo pode levar até 1 minuto para aparecer nos downloads.")
     st.markdown("""
 **Depois de baixar**
 1. Abra o arquivo `RoboFretes.exe`.
