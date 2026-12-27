@@ -16,8 +16,8 @@ O robô roda em um único computador, onde o SAP fica aberto.
        fila_token = "..."
 
    Opcional: `senha = "..."` para exigir senha. Sem ela, quem tiver o link consegue lançar.
-3. Na máquina onde o SAP abre, baixe um único arquivo, abra e cole o token:
-   https://github.com/DaniloNs-creator/lancamento-fretes/releases/latest/download/RoboFretes.exe
+3. Na máquina onde o SAP abre, abra o RoboFretes e cole o token.
+   **Download suspenso:** o Windows Defender acusou o RoboFretes.exe publicado; em análise.
 
    Não precisa de Python nem de instalação. O token fica no Gerenciador de Credenciais do Windows.
    Use um robô só por fila.

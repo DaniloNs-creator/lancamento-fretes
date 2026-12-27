@@ -2,7 +2,6 @@ import hmac
 import os
 import sys
 import time
-import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -14,8 +13,6 @@ from robo.fila import ErroFila, Fila, GitHub, segundos_desde
 
 NUVEM = sys.platform != "win32" or "FRETES_NUVEM" in os.environ
 BRASILIA = timezone(timedelta(hours=-3))
-PROGRAMA = ("https://github.com/DaniloNs-creator/lancamento-fretes/releases/latest/download/"
-            "RoboFretes.exe")
 COLUNAS = {"hora": "Hora", "transportadora": "Transportadora", "numero": "CT-e",
            "situacao": "Situação", "pedido": "Pedido", "item": "Item", "obs": "Observação"}
 
@@ -98,16 +95,6 @@ def situacao():
 @st.cache_data(ttl=20, show_spinner=False)
 def historico():
     return robo.historico()
-
-
-@st.cache_resource(ttl=3600, max_entries=1, show_spinner=False)
-def programa():
-    """Só é buscado no clique; depois sai da memória do site."""
-    with urllib.request.urlopen(PROGRAMA, timeout=60) as resposta:
-        dados = resposta.read()
-        if len(dados) != int(resposta.headers["Content-Length"]) or dados[:2] != b"MZ":
-            raise OSError("programa incompleto")
-    return dados
 
 
 def quando(iso):
@@ -245,7 +232,7 @@ with aba_novo:
 
     ativos = [t for t in todas if t.ativo]
     if not online:
-        st.warning("O robô está offline. Abra o RoboFretes na máquina do SAP. Ele está na aba Baixar aplicativo.")
+        st.warning("O robô está offline. O lançamento fica bloqueado até ele ser ligado na máquina do SAP.")
     if not teste and not ativa:
         st.caption("Lançamento real: todos os CT-e com bolinha vermelha do período serão lançados.")
     if st.button("Iniciar teste" if teste else "Iniciar lançamento", type="primary",
@@ -291,23 +278,7 @@ with aba_historico:
                                    "resultado_fretes.csv", "text/csv", icon=":material/table_view:")
 
 with aba_baixar, st.container(key="cartao_baixar"):
-    html(visual.titulo("Baixar aplicativo", "RoboFretes para Windows, cerca de 80 MB. Não precisa instalar. "
-                       "Use só na máquina onde o SAP abre, uma única vez."))
-    st.download_button("Baixar RoboFretes.exe", programa, "RoboFretes.exe",
-                       "application/octet-stream", type="primary", on_click="ignore",
-                       icon=":material/download:")
-    st.caption("Depois do clique, o arquivo pode levar até 1 minuto para aparecer nos downloads.")
-    st.markdown("""
-**Depois de baixar**
-1. Abra o arquivo `RoboFretes.exe`.
-2. Cole a chave do GitHub e clique em **Conectar**.
-3. Deixe o programa aberto e volte à aba **Lançamento**.
-
-**Se o Edge disser que o arquivo "não costuma ser baixado"**
-
-O aviso aparece porque o programa é novo e não tem assinatura digital.
-1. Passe o mouse sobre o arquivo na lista de downloads e clique nos três pontos (**...**).
-2. Escolha **Manter** (*Keep*), depois **Mostrar mais** e **Manter assim mesmo** (*Keep anyway*).
-
-Se essa opção não aparecer, a empresa bloqueia programas novos: peça a liberação à TI.
-""")
+    html(visual.titulo("Baixar aplicativo"))
+    html(visual.estado("aviso", "Download suspenso",
+                       "O antivírus do Windows acusou o RoboFretes.exe e o caso está em análise. "
+                       "Se você já baixou, não abra e apague o arquivo."))
