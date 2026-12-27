@@ -10,7 +10,7 @@ import pytest
 from github_falso import GitHubFalso
 from robo.agente import Agente
 from robo.atualizar import aplicar
-from robo.execucao import Nuvem, validar
+from robo.execucao import ATIVOS, Nuvem, ler_pasta, validar
 from robo.executar import rodar
 from robo.fila import Fila
 from sap_simulado import Q, SapSimulado
@@ -124,3 +124,8 @@ def test_atualizacao_preserva_dados(tmp_path):
     (tmp_path / "dados/x.json").write_text("meu")
     assert aplicar(m.getvalue(), tmp_path) == 2
     assert (tmp_path / "dados/x.json").read_text() == "meu" and not (tmp_path / "robo.bat").exists()
+
+
+def test_robo_abrindo_conta_como_ativo(tmp_path):
+    (tmp_path / "status.json").write_text('{"estado": "iniciando", "contagem": null, "log": []}')
+    assert ler_pasta(tmp_path)["estado"] in ATIVOS

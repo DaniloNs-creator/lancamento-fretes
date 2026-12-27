@@ -48,6 +48,8 @@ def ler_pasta(pasta):
         s = json.loads((pasta / "status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    if s["estado"] == "iniciando":  # processo abrindo, contagem ainda não começou
+        s["estado"] = "contagem"
     try:
         with open(pasta / "resultados.csv", encoding="utf-8-sig", newline="") as f:
             linhas = [{k: v for k, v in r.items() if k != "chave"}

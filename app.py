@@ -124,8 +124,10 @@ def mostrar_execucao(e):
     if s == "aguardando":
         html(visual.estado("", "Enviando para o robô", "Ele começa em alguns segundos.", True))
     elif s == "contagem":
-        html(visual.estado("aviso", "Preparando o SAP",
-                           "O robô começa em instantes. Deixe a tela do SAP na frente.", True))
+        restam = 15 if e.get("contagem") is None else e["contagem"]
+        if NUVEM:  # o status chega com atraso: calcula pelo horário de início
+            restam = e.get("config", {}).get("espera", 15) - segundos_desde(e.get("inicio"))
+        html(visual.contagem(max(0, restam)))
     elif s == "rodando":
         if NUVEM and segundos_desde(e.get("atualizado")) > 200:
             html(visual.estado("erro", "Sem contato com o robô",
@@ -163,7 +165,7 @@ html(visual.topo(online if NUVEM else "local"))
 aba_novo, aba_historico = st.tabs(["Lançamento", "Histórico"])
 
 
-@st.fragment(run_every=(4 if NUVEM else 1) if ativa else None)
+@st.fragment(run_every=1 if ativa else None)
 def acompanhamento():
     try:
         _, e = situacao()

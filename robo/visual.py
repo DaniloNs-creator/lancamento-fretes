@@ -29,6 +29,11 @@ padding:.95rem 1.15rem;color:var(--texto)}
 .estado.ok{border-color:var(--ok);background:#ebf7f2}
 .estado.aviso{border-color:#d08a00;background:#fff7e6}
 .estado.erro{border-color:var(--erro);background:#fdf0ef}
+.contagem{display:flex;align-items:center;gap:1.2rem;background:#fff7e6;border:1px solid #f0cf8a;
+border-radius:12px;padding:1.1rem 1.3rem;color:var(--texto)}
+.contagem .seg{font-size:clamp(2.8rem,9vw,4.2rem);font-weight:800;line-height:1;color:var(--aviso);
+min-width:1.3em;text-align:center;font-variant-numeric:tabular-nums}
+.contagem b{display:block;font-size:1.2rem}.contagem span{color:var(--suave)}
 .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.8rem;margin:.9rem 0}
 .numero{border:1px solid var(--linha);border-radius:12px;padding:.8rem 1rem;background:#fff}
 .numero b{display:block;font-size:1.75rem;line-height:1.15;color:var(--azul);
@@ -61,6 +66,12 @@ def titulo(texto, ajuda=""):
 def estado(tipo, texto, detalhe="", andando=False):
     return (f'<div class="estado {tipo}"><b>{e(texto)}</b><span>{e(detalhe)}</span>'
             f'{"<div class=andando></div>" if andando else ""}</div>')
+
+
+def contagem(segundos):
+    return (f'<div class="contagem"><div class="seg">{int(segundos)}</div><div>'
+            '<b>Abra a tela do SAP agora</b><span>Deixe o SAP maximizado e na frente. '
+            'Quando a contagem acabar, não mexa no mouse nem no teclado.</span></div></div>')
 
 
 def numeros(itens):
