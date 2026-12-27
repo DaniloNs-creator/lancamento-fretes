@@ -5,3 +5,4 @@ opencv-python-headless
 pillow
 pyautogui; sys_platform == "win32"
 pyperclip; sys_platform == "win32"
+keyring; sys_platform == "win32"

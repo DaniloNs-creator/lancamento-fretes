@@ -148,3 +148,19 @@ def test_periodo_vai_para_os_campos(tmp_path):
     sap = SapSimulado(ctes(1))
     executar(tmp_path, sap, data_ini="05112026", data_fim="20112026")
     assert (sap.campos["ini"], sap.campos["fim"]) == ("05112026", "20112026")
+
+
+def test_fecha_janela_deixada_pelo_modo_teste(tmp_path):
+    sap = SapSimulado(ctes(2))
+    executar(tmp_path, sap, modo_teste=True)
+    assert sap.estado == "detalhe"
+    s, _ = executar(tmp_path, sap)
+    assert s["estado"] == "concluido" and len(sap.continuar) == 2
+
+
+@pytest.mark.parametrize("estado", ["filtro", "multi", "aba"])
+def test_fecha_janelas_de_filtro(tmp_path, estado):
+    sap = SapSimulado(ctes(1))
+    sap.estado = estado
+    s, _ = executar(tmp_path, sap)
+    assert s["estado"] == "concluido", s

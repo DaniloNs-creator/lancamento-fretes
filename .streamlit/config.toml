@@ -1,7 +1,13 @@
 [server]
-address = "localhost"
 headless = false
 showEmailPrompt = false
 
 [browser]
 gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#0f8f83"
+backgroundColor = "#f4f7fa"
+secondaryBackgroundColor = "#eaf0f6"
+textColor = "#15273a"

@@ -75,7 +75,8 @@ def rodar(pasta, tela):
             reg.alvo = normalizar(d)
             if not robo.processar(reg.alvo, cfg["data_ini"], cfg["data_fim"]):
                 break
-        reg.fim("concluido", f"Concluído. {robo.lancados} CT-e lançado(s).")
+        reg.fim("concluido", "Concluído. Teste finalizado, nada foi lançado." if cfg["modo_teste"]
+                else f"Concluído. {robo.lancados} CT-e lançado(s).")
     except Interrompido:
         reg.fim("parado", f"Parado por você. {robo.lancados} CT-e lançado(s).")
     except Exception as e:

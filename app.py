@@ -1,205 +1,276 @@
-import json
-import subprocess
+import hmac
+import os
 import sys
-from datetime import date, datetime, timedelta
-from pathlib import Path
+import time
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import streamlit as st
 
-from robo import cadastro, pacote
+from robo import cadastro, visual
+from robo.execucao import ATIVOS, Local, Nuvem
+from robo.fila import ErroFila, Fila, GitHub, segundos_desde
 
-RAIZ = Path(__file__).parent
-EXECUCOES = RAIZ / "dados" / "execucoes"
-VERSAO = "1.0"
-NO_WINDOWS = sys.platform == "win32"
+NUVEM = sys.platform != "win32" or "FRETES_NUVEM" in os.environ
+BRASILIA = timezone(timedelta(hours=-3))
+COLUNAS = {"hora": "Hora", "transportadora": "Transportadora", "numero": "CT-e",
+           "situacao": "Situação", "pedido": "Pedido", "item": "Item", "obs": "Observação"}
 
-st.set_page_config(page_title="Lançamento de Fretes SAP", page_icon="🚚", layout="wide")
+st.set_page_config(page_title="Lançamento de Fretes", page_icon="🚚", layout="wide")
+st.html(visual.CSS)
 
 
-def ler_status(pasta):
+def html(texto):
+    st.markdown(texto, unsafe_allow_html=True)
+
+
+def segredo(nome):
     try:
-        return json.loads((pasta / "status.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+        return st.secrets[nome]
+    except (KeyError, FileNotFoundError):
+        return ""
 
 
-def ler_resultados(pasta):
-    try:
-        return pd.read_csv(pasta / "resultados.csv", sep=";", dtype=str,
-                           encoding="utf-8-sig").fillna("")
-    except (OSError, pd.errors.EmptyDataError):
-        return pd.DataFrame()
+# ---------- acesso ----------
+@st.cache_resource
+def tentativas():
+    return {"erros": 0, "ate": 0.0}
 
 
-def iniciar(config):
-    pasta = EXECUCOES / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    pasta.mkdir(parents=True)
-    (pasta / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
-    with open(pasta / "saida.txt", "w", encoding="utf-8") as saida:
-        st.session_state.processo = subprocess.Popen(
-            [sys.executable, "-m", "robo.executar", str(pasta)], cwd=RAIZ,
-            stdout=saida, stderr=subprocess.STDOUT,
-            creationflags=subprocess.CREATE_NO_WINDOW)
-    st.session_state.pasta = str(pasta)
-
-
-def rodando():
-    p = st.session_state.get("processo")
-    return p is not None and p.poll() is None
-
-
-st.title("🚚 Lançamento de Fretes no SAP")
-st.caption("Monitor CT-e (ZHBRMM_CTE_MONITOR): lança todos os CT-e com bolinha vermelha.")
-
-st.caption(f"Versão {VERSAO}")
-
-
-def pagina_da_nuvem():
-    """O servidor não alcança o SAP de ninguém: aqui só se entrega o robô."""
-    st.info("O robô usa o mouse e o teclado do computador onde o SAP está aberto. "
-            "Por isso ele roda no seu computador, e não neste site.")
-    st.subheader("1. Baixe o robô")
-    st.download_button("Baixar o robô", pacote.gerar(RAIZ), f"LancamentoFretes_{VERSAO}.zip",
-                       "application/zip", type="primary", icon="⬇️")
-    st.subheader("2. Abra no computador do SAP")
-    st.markdown("""
-- É preciso ter Windows e [Python](https://www.python.org/downloads/) instalados.
-- Extraia o zip em uma pasta sua e dê dois cliques em `iniciar.bat`.
-- Na primeira vez ele instala o que falta, com internet. Depois o painel abre no navegador.
-""")
-    st.subheader("3. Faça o primeiro teste")
-    st.markdown("""
-- Deixe o SAP logado e maximizado, em 1920x1080, com a escala do Windows em 100%.
-- Preencha o BR ou o CNPJ, o pedido e o período.
-- Mantenha o **modo teste** ligado: ele preenche um CT-e e para antes do Continuar.
-- Se ficou certo, desligue o modo teste e rode com **Máximo de CT-e = 1**.
-- **Emergência:** leve o mouse ao canto superior esquerdo da tela.
-""")
-    st.subheader("Atualizar para uma versão nova")
-    st.markdown("Feche o painel, baixe de novo e extraia por cima da pasta antiga. "
-                "As transportadoras e o histórico são mantidos.")
-
-
-if not NO_WINDOWS:
-    pagina_da_nuvem()
+def exigir_senha(senha):
+    if st.session_state.get("liberado"):
+        return
+    html(visual.topo())
+    _, meio, _ = st.columns([1, 1.4, 1])
+    with meio, st.container(key="cartao_login"):
+        html(visual.titulo("Acesso", "Informe a senha para usar o painel."))
+        with st.form("login", border=False):
+            digitada = st.text_input("Senha", type="password")
+            entrar = st.form_submit_button("Entrar", type="primary", width="stretch")
+        t = tentativas()
+        if entrar:
+            if time.time() < t["ate"]:
+                st.error("Muitas tentativas. Aguarde 5 minutos.")
+            elif hmac.compare_digest(digitada.encode(), senha.encode()):
+                t["erros"] = 0
+                st.session_state.liberado = True
+                st.rerun()
+            else:
+                t["erros"] += 1
+                if t["erros"] >= 10:
+                    t.update(erros=0, ate=time.time() + 300)
+                st.error("Senha incorreta.")
     st.stop()
 
-aba_lancar, aba_historico = st.tabs(["Lançar", "Histórico"])
 
-with aba_lancar:
-    st.subheader("1. Transportadoras")
-    st.caption("Preencha o BR ou o CNPJ, e o pedido. Com os dois, o robô filtra pelo BR "
-               "e confere o CNPJ em cada CT-e.")
-    if "base" not in st.session_state:
-        linhas = [vars(t) for t in cadastro.carregar()]
-        st.session_state.base = pd.DataFrame(
-            linhas, columns=["ativo", "nome", "br", "cnpj", "pedido", "item"])
-    tabela = st.data_editor(
-        st.session_state.base, num_rows="dynamic", hide_index=True, width="stretch",
-        disabled=rodando(), key="tabela",
-        column_config={
-            "ativo": st.column_config.CheckboxColumn("Lançar", default=True, width="small"),
-            "nome": st.column_config.TextColumn("Transportadora"),
-            "br": st.column_config.TextColumn("BR (código)"),
-            "cnpj": st.column_config.TextColumn("CNPJ"),
-            "pedido": st.column_config.TextColumn("Pedido"),
-            "item": st.column_config.TextColumn("Item", default="10", width="small"),
-        })
-    todas = [cadastro.normalizar(d) for d in tabela.to_dict("records")]
-    todas = [t for t in todas if t.nome or t.br or t.cnpj or t.pedido]
-    problemas = [f"Linha {i}: {', '.join(e)}." for i, t in enumerate(todas, 1)
-                 if t.ativo and (e := cadastro.erros(t))]
-    for p in problemas:
-        st.error(p)
-    if st.button("Salvar transportadoras", icon="💾", disabled=rodando()):
-        cadastro.salvar(todas)
-        st.toast("Transportadoras salvas.")
+@st.cache_resource
+def backend_local():
+    return Local()
 
-    st.subheader("2. Período de emissão e opções")
-    hoje = date.today()
-    fim_mes = (hoje.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-    c1, c2, c3, c4 = st.columns(4)
-    ini = c1.date_input("Data de emissão: de", hoje.replace(day=1), format="DD/MM/YYYY")
-    fim = c2.date_input("até", fim_mes, format="DD/MM/YYYY")
-    if ini > fim:
-        st.error("A data inicial é maior que a final.")
-    espera = c3.number_input("Espera para abrir o SAP (s)", 5, 60, 15)
-    limite = c4.number_input("Máximo de CT-e (0 = todos)", 0, 5000, 0)
-    teste = st.toggle("Modo teste: preenche o primeiro CT-e e para antes do Continuar", value=True)
 
-    ativos = [t for t in todas if t.ativo]
-    st.subheader("3. Executar")
-    st.info("Deixe o SAP já logado. Ao iniciar, você tem o tempo de espera para trazer a janela "
-            "do SAP maximizada para a frente. Depois, não use o mouse nem o teclado. "
-            "**Emergência:** leve o mouse ao canto superior esquerdo da tela.")
-    b1, b2, _ = st.columns([1, 1, 3])
-    if b1.button("Iniciar teste" if teste else "Iniciar lançamento", type="primary", icon="▶️",
-                 width="stretch",
-                 disabled=rodando() or not ativos or bool(problemas) or ini > fim):
-        cadastro.salvar(todas)
-        iniciar({"transportadoras": [vars(t) for t in ativos],
-                 "data_ini": ini.strftime("%d%m%Y"), "data_fim": fim.strftime("%d%m%Y"),
-                 "espera": int(espera), "limite": int(limite), "modo_teste": teste})
-        st.rerun()
-    if b2.button("Parar", icon="⏹️", width="stretch", disabled=not rodando()):
-        (Path(st.session_state.pasta) / "PARAR").touch()
-        st.toast("O robô vai parar no próximo ponto seguro.")
+@st.cache_resource
+def backend_nuvem(repo, token):
+    return Nuvem(Fila(GitHub(repo, token)))
 
-    @st.fragment(run_every=1 if rodando() else None)
-    def acompanhamento():
-        if "pasta" not in st.session_state:
-            return
-        pasta = Path(st.session_state.pasta)
-        s = ler_status(pasta)
-        ativo = rodando()
-        if s is None:
-            if ativo:
-                st.write("Iniciando o robô…")
-            else:
-                st.error("O robô não abriu. Veja o motivo abaixo.")
-                st.code((pasta / "saida.txt").read_text(encoding="utf-8", errors="replace"))
-            return
-        if s["estado"] == "contagem":
-            st.warning(f"### Abra a tela do SAP agora: {s['contagem']} s")
-        elif s["estado"] == "concluido":
-            st.success(s["mensagem"])
-        elif s["estado"] == "parado":
-            st.warning(s["mensagem"])
-        elif s["estado"] == "erro":
-            st.error(s["mensagem"])
-            if (pasta / "erro.png").exists():
-                with st.expander("Tela no momento do erro"):
-                    st.image(str(pasta / "erro.png"))
-        elif not ativo:
-            st.error("O robô foi encerrado no meio. Confira o último CT-e no SAP.")
+
+if NUVEM:
+    if not (segredo("fila_token") and segredo("fila_repo")):
+        html(visual.topo())
+        st.write("")
+        html(visual.estado("aviso", "Painel em configuração",
+                           "Falta cadastrar a conexão com o robô nos Secrets do app."))
+        st.stop()
+    if segredo("senha"):  # opcional: sem ela, o painel fica aberto a quem tiver o link
+        exigir_senha(segredo("senha"))
+    robo = backend_nuvem(segredo("fila_repo"), segredo("fila_token"))
+else:
+    robo = backend_local()
+
+
+@st.cache_data(ttl=3 if NUVEM else 0.5, show_spinner=False)
+def situacao():
+    return robo.painel()
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def historico():
+    return robo.historico()
+
+
+def quando(iso):
+    try:
+        return datetime.fromisoformat(iso).astimezone(BRASILIA).strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError):
+        return "-"
+
+
+def tabela_resultados(linhas):
+    df = pd.DataFrame(linhas, columns=list(COLUNAS)).rename(columns=COLUNAS)
+    st.dataframe(df, hide_index=True, width="stretch")
+    return df
+
+
+def cartoes(e):
+    c = e.get("contagens") or {}
+    html(visual.numeros([
+        (c.get("Lançado", 0) + c.get("Teste", 0), "Testados" if c.get("Teste") else "Lançados", "ok"),
+        (c.get("Corrigir manual", 0), "Corrigir manual", "aviso"),
+        (c.get("Erro", 0), "Com erro", "erro"),
+        (c.get("Verificar", 0), "Verificar no SAP", "erro")]))
+
+
+def mostrar_execucao(e):
+    s = e["estado"]
+    if s == "aguardando":
+        html(visual.estado("", "Enviando para o robô", "Ele começa em alguns segundos.", True))
+    elif s == "contagem":
+        html(visual.estado("aviso", "Preparando o SAP",
+                           "O robô começa em instantes. Deixe a tela do SAP na frente.", True))
+    elif s == "rodando":
+        if NUVEM and segundos_desde(e.get("atualizado")) > 200:
+            html(visual.estado("erro", "Sem contato com o robô",
+                               "Confira se o computador do SAP está ligado e com internet."))
         else:
-            st.info(f"Lançando {s['transportadora']} · CT-e {s['atual'] or '…'}")
+            html(visual.estado("", f"Lançando {e.get('transportadora') or ''}",
+                               f"CT-e {e['atual']}" if e.get("atual") else "Consultando a lista no SAP",
+                               True))
+    else:
+        tipo, texto = {"concluido": ("ok", "Concluído"), "parado": ("aviso", "Interrompido")}.get(
+            s, ("erro", "Parou por segurança"))
+        html(visual.estado(tipo, texto, e.get("mensagem", "").removeprefix("Concluído. ")))
+    if e.get("resultados") or s not in ("aguardando", "contagem"):
+        cartoes(e)
+    if e.get("resultados"):
+        tabela_resultados(e["resultados"])
+    if e.get("cortado"):
+        st.caption("Lista longa: aqui aparecem só os itens que exigem atenção.")
+    if e.get("log"):
+        with st.expander("Registro detalhado"):
+            st.code("\n".join(reversed(e["log"])))
 
-        r = ler_resultados(pasta)
-        if not r.empty:
-            cont = r["situacao"].value_counts()
-            for col, nome in zip(st.columns(4), ["Lançado", "Corrigir manual", "Erro", "Verificar"]):
-                col.metric(nome, int(cont.get(nome, 0)))
-            st.dataframe(r, hide_index=True, width="stretch")
-        with st.expander("Registro do robô"):
-            st.code("\n".join(reversed(s["log"])) or "Sem registros ainda.")
-        if not ativo and st.session_state.get("processo") is not None:
-            st.session_state.processo = None
-            st.rerun()
 
+# ---------- página ----------
+try:
+    online, atual = situacao()
+except ErroFila as erro:
+    html(visual.topo(False))
+    st.error(str(erro))
+    st.stop()
+
+ativa = bool(atual and atual["estado"] in ATIVOS)
+html(visual.topo(online if NUVEM else "local"))
+
+aba_novo, aba_historico = st.tabs(["Lançamento", "Histórico"])
+
+
+@st.fragment(run_every=(4 if NUVEM else 1) if ativa else None)
+def acompanhamento():
+    try:
+        _, e = situacao()
+        if e is None and st.session_state.get("numero"):
+            e = robo.ultima(st.session_state.numero)
+    except ErroFila as erro:
+        st.warning(f"{erro} Tentando de novo.")
+        return
+    if e is None:
+        return
+    with st.container(key="cartao_execucao"):
+        mostrar_execucao(e)
+        if e["estado"] in ATIVOS:
+            if st.button("Parar", icon=":material/stop_circle:"):
+                robo.parar(e["numero"])
+                st.toast("O robô vai parar no próximo ponto seguro.")
+    if ativa and e["estado"] not in ATIVOS:
+        st.session_state.numero = e["numero"]
+        situacao.clear()
+        historico.clear()
+        st.rerun()
+
+
+with aba_novo:
     acompanhamento()
 
+    with st.container(key="cartao_transportadoras"):
+        html(visual.titulo("Transportadoras",
+                           "Informe o BR ou o CNPJ, e o pedido. Marque as que serão lançadas agora."))
+        if "base" not in st.session_state:
+            st.session_state.base = pd.DataFrame(
+                robo.cadastro(), columns=["ativo", "nome", "br", "cnpj", "pedido", "item"])
+        tabela = st.data_editor(
+            st.session_state.base, num_rows="dynamic", hide_index=True, width="stretch",
+            disabled=ativa, key="tabela", column_config={
+                "ativo": st.column_config.CheckboxColumn("Lançar", default=True, width="small"),
+                "nome": st.column_config.TextColumn("Transportadora"),
+                "br": st.column_config.TextColumn("BR (código)"),
+                "cnpj": st.column_config.TextColumn("CNPJ"),
+                "pedido": st.column_config.TextColumn("Pedido"),
+                "item": st.column_config.TextColumn("Item", default="10", width="small")})
+        todas = [cadastro.normalizar(d) for d in tabela.to_dict("records")]
+        todas = [t for t in todas if t.nome or t.br or t.cnpj or t.pedido]
+        problemas = [f"Linha {i}: {', '.join(p)}." for i, t in enumerate(todas, 1)
+                     if t.ativo and (p := cadastro.erros(t))]
+        for p in problemas:
+            st.error(p)
+
+    with st.container(key="cartao_periodo"):
+        html(visual.titulo("Período de emissão"))
+        hoje = datetime.now(BRASILIA).date()
+        fim_mes = (hoje.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        c1, c2 = st.columns(2)
+        ini = c1.date_input("De", hoje.replace(day=1), format="DD/MM/YYYY", disabled=ativa)
+        fim = c2.date_input("Até", fim_mes, format="DD/MM/YYYY", disabled=ativa)
+        if ini > fim:
+            st.error("A data inicial é maior que a final.")
+        teste = st.toggle("Modo teste", value=True, disabled=ativa,
+                          help="Preenche o primeiro CT-e e para antes do Continuar.")
+        with st.expander("Opções avançadas"):
+            o1, o2 = st.columns(2)
+            limite = o1.number_input("Máximo de CT-e (0 = todos)", 0, 5000, 0, disabled=ativa)
+            espera = o2.number_input("Espera para a tela do SAP (s)", 5, 60, 15, disabled=ativa)
+
+    ativos = [t for t in todas if t.ativo]
+    if not online:
+        st.warning("O robô está offline. Ligue o computador do SAP e abra o robô para iniciar.")
+    if not teste and not ativa:
+        st.caption("Lançamento real: todos os CT-e com bolinha vermelha do período serão lançados.")
+    if st.button("Iniciar teste" if teste else "Iniciar lançamento", type="primary",
+                 icon=":material/play_arrow:", width="stretch",
+                 disabled=ativa or not online or not ativos or bool(problemas) or ini > fim):
+        try:
+            situacao.clear()
+            if (robo.painel()[1] or {}).get("estado") not in ATIVOS:  # outra pessoa pode ter iniciado
+                robo.salvar_cadastro([vars(t) for t in todas])
+                st.session_state.numero = robo.iniciar({
+                    "transportadoras": [vars(t) for t in ativos],
+                    "data_ini": ini.strftime("%d%m%Y"), "data_fim": fim.strftime("%d%m%Y"),
+                    "espera": int(espera), "limite": int(limite), "modo_teste": teste})
+            situacao.clear()
+            st.rerun()
+        except ErroFila as erro:
+            st.error(str(erro))
+
 with aba_historico:
-    pastas = sorted(EXECUCOES.glob("*"), reverse=True) if EXECUCOES.exists() else []
-    if not pastas:
-        st.write("Nenhuma execução ainda.")
+    try:
+        passadas = historico()
+    except ErroFila as erro:
+        passadas = []
+        st.error(str(erro))
+    if not passadas:
+        with st.container(key="cartao_vazio"):
+            html(visual.titulo("Nenhuma execução ainda", "Os lançamentos concluídos aparecem aqui."))
     else:
-        p = st.selectbox("Execução", pastas, format_func=lambda x: x.name)
-        s, r = ler_status(p), ler_resultados(p)
-        if s:
-            st.write(s["mensagem"] or "Execução sem encerramento registrado.")
-        st.dataframe(r, hide_index=True, width="stretch")
-        if not r.empty:
-            st.download_button("Baixar resultados (CSV)", (p / "resultados.csv").read_bytes(),
-                               f"fretes_{p.name}.csv", "text/csv", icon="⬇️")
+        def soma(k):
+            return sum((x.get("contagens") or {}).get(k, 0) for x in passadas)
+        html(visual.numeros([(len(passadas), "Execuções recentes", ""), (soma("Lançado"), "CT-e lançados", "ok"),
+                             (soma("Corrigir manual"), "Corrigir manual", "aviso"),
+                             (soma("Erro") + soma("Verificar"), "Erros e a verificar", "erro")]))
+        with st.container(key="cartao_historico"):
+            x = st.selectbox("Execução", passadas, format_func=lambda x: (
+                f"{quando(x.get('criado'))} · " + ", ".join(
+                    cadastro.normalizar(t).rotulo for t in x.get("config", {}).get("transportadoras", []))))
+            mostrar_execucao(x)
+            if x.get("resultados"):
+                df = pd.DataFrame(x["resultados"], columns=list(COLUNAS)).rename(columns=COLUNAS)
+                st.download_button("Exportar resultado (CSV)",
+                                   df.to_csv(index=False, sep=";").encode("utf-8-sig"),
+                                   "resultado_fretes.csv", "text/csv", icon=":material/table_view:")

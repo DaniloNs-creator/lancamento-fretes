@@ -71,6 +71,7 @@ class Lancador:
     # ---------- consulta ----------
     def consultar(self, alvo, data_ini, data_fim):
         self.filtro_criado = False
+        self._fechar_janelas()
         dx, dy = self.esperar_modelo("comando", 30, "a janela do SAP aberta e maximizada")
         self.t.clicar(130 + dx, 103 + dy)
         self.t.escrever("/n" + TRANSACAO)
@@ -96,6 +97,20 @@ class Lancador:
         self.log("Consulta executada, aguardando a lista do SAP.")
         self.esperar_modelo("lista", self.tempo_consulta,
                             "a lista de CT-e (pode não haver CT-e no período)")
+
+    def _fechar_janelas(self):
+        """Fecha janelas do Monitor CT-e deixadas abertas por uma execução anterior."""
+        self.esperar_modelo("comando", 30, "a janela do SAP aberta e maximizada")
+        botoes = {"multi": (797, 162), "filtro": (989, 190), "detalhe": (1029, 218)}
+        for _ in range(4):
+            img = self.t.capturar()
+            aberta = next(((n, d) for n in botoes if (d := visao.localizar(img, n))), None)
+            if not aberta:
+                return
+            nome, (dx, dy) = aberta
+            self.t.clicar(botoes[nome][0] + dx, botoes[nome][1] + dy)
+            self.t.afastar_mouse()
+            self.t.dormir(1)
 
     def _lista(self, tempo=30):
         return self.esperar_modelo("lista", tempo, "a lista de CT-e")

@@ -7,3 +7,6 @@ tests/quadros/
 tests/test_visao.py
 *.zip
 .claude/
+
+# Senhas e tokens
+.streamlit/secrets.toml

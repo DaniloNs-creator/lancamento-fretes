@@ -160,11 +160,15 @@ class SapSimulado:
             assert dentro(x, y, 170, 175, 325, 200)
             self.estado = "filtro"
         elif e == "filtro":
-            if dentro(x, y, 647, 250, 679, 276):
+            if dentro(x, y, 978, 179, 1000, 201):
+                self.estado = "lista"
+            elif dentro(x, y, 647, 250, 679, 276):
                 self.estado = "multi"
             else:
                 assert dentro(x, y, 818, 680, 842, 704)
                 self.ativo, self.estado, self.topo = self.filtro, "lista", 0
+        elif e in ("multi", "aba") and dentro(x, y, 786, 151, 808, 173):
+            self.estado = "filtro"
         elif e == "multi":
             assert dentro(x, y, 465, 228, 622, 256)
             self.estado = "aba"
