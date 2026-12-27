@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Dados reais: transportadoras, pedidos, resultados e telas do SAP
+dados/
+tests/quadros/
+tests/test_visao.py
+*.zip
+.claude/

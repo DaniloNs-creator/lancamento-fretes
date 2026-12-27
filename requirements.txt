@@ -1,0 +1,7 @@
+streamlit>=1.50
+pandas
+numpy
+opencv-python-headless
+pillow
+pyautogui; sys_platform == "win32"
+pyperclip; sys_platform == "win32"
