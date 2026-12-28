@@ -39,6 +39,15 @@ class Registro:
                 time.sleep(0.05)
 
     def evento(self, tipo, **d):
+        if tipo == "foto":  # foto de um passo, para diagnóstico
+            try:
+                import cv2
+                pasta = self.pasta / "passos"
+                pasta.mkdir(exist_ok=True)
+                cv2.imencode(".png", d["img"])[1].tofile(str(pasta / f"{d['nome']}.png"))
+            except Exception:
+                pass
+            return
         hora = datetime.now().strftime("%H:%M:%S")
         if tipo == "contagem":
             self.s.update(estado="contagem" if d["restam"] else "rodando", contagem=d["restam"])

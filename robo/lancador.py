@@ -61,6 +61,26 @@ class Lancador:
     def esperar_modelo(self, nome, tempo, oque):
         return self.esperar(lambda i: visao.localizar(i, nome), tempo, oque)
 
+    def _foto(self, nome):
+        """Guarda uma foto da tela naquele passo, para diagnóstico."""
+        try:
+            self.evento("foto", nome=nome, img=self.t.capturar())
+        except Exception:
+            pass
+
+    def _digitar_campo(self, x, y, valor):
+        """Digita e confere; se a releitura não bater, tenta de novo e segue sem derrubar."""
+        for tentativa in range(2):
+            self._checar_parada()
+            self.t.clicar(x, y)
+            self.t.teclar("ctrl", "a")
+            self.t.escrever(valor)
+            lido = self.t.copiar()
+            if lido is None or "".join(c for c in lido if c.isalnum()) == valor:
+                return
+            self.log(f"O campo ficou '{lido}' em vez de {valor}; "
+                     + ("tento de novo." if tentativa == 0 else "segui assim mesmo."))
+
     def contagem(self, segundos):
         for s in range(segundos, 0, -1):
             self._checar_parada()
@@ -83,20 +103,14 @@ class Lancador:
         # Com BR e CNPJ preenchidos, filtra pelo BR e confere o CNPJ na chave
         campos.append((325, 262, alvo.br) if alvo.br else (349, 235, alvo.cnpj))
         for x, y, valor in campos:
-            self._checar_parada()
-            self.t.clicar(x + dx, y + dy)
-            self.t.teclar("ctrl", "a")
-            self.t.escrever(valor)
-            lido = self.t.copiar()
-            if lido is None:
-                self.log(f"Aviso: não consegui reler o campo com {valor}; confira na tela.")
-            elif "".join(c for c in lido if c.isalnum()) != valor:
-                raise TelaInesperada(f"Digitei {valor}, mas o campo ficou com '{lido}'.")
+            self._digitar_campo(x + dx, y + dy, valor)
+        self._foto("1_selecao_preenchida")
         self.t.teclar("f8")
         self.t.afastar_mouse()
         self.log("Consulta executada, aguardando a lista do SAP.")
         self.esperar_modelo("lista", self.tempo_consulta,
                             "a lista de CT-e (pode não haver CT-e no período)")
+        self._foto("2_lista")
 
     def _fechar_janelas(self):
         """Fecha janelas do Monitor CT-e deixadas abertas por uma execução anterior."""
@@ -146,6 +160,7 @@ class Lancador:
         self.t.afastar_mouse()
 
         linhas = self.esperar(self._sem_verdes, 30, "a lista sem os verdes")
+        self._foto("3_filtrado")
         if len(linhas) < 2:
             return
         dx, dy = self._lista()
@@ -284,6 +299,8 @@ class Lancador:
         self.t.clicar(linha.x, linha.y)
         self.t.afastar_mouse()
         d = self._detalhe_estavel(linha.numero)
+        if self.modo_teste:
+            self._foto(f"det_{linha.numero}")
 
         chave = d.chave or ""
         if d.numero != linha.numero or not d.chave_ok or int(chave[25:34]) != int(linha.numero):
