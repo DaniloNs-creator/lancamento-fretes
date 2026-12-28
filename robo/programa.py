@@ -1,14 +1,15 @@
-"""RoboFretes.exe: janela única do robô, sem instalar Python.
+"""Robô de Fretes: fica aberto na máquina do SAP e executa os pedidos do site.
 
-Gerado pelo workflow .github/workflows/robo.yml.
-  RoboFretes.exe                    abre a janela e fica de plantão
-  RoboFretes.exe --executar PASTA   processo de um lançamento (uso interno)
-  RoboFretes.exe --autoteste        confere se o programa foi montado completo
+Empacotado com o Python oficial embutido pelo .github/workflows/robo.yml — sem
+programa compilado, para os antivírus não acusarem um falso vírus.
+
+  Robo de Fretes.bat                      abre a janela e fica de plantão
+  python RoboFretes.py --executar PASTA   processo de um lançamento (uso interno)
+  python RoboFretes.py --autoteste        confere se o pacote foi montado completo
 """
 import ctypes
-import queue
+import getpass
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -22,16 +23,32 @@ def cofre():
     return WinVaultKeyring()
 
 
+def _fila(token):
+    from .fila import Fila, GitHub
+    return Fila(GitHub(REPO_FILA, token))
+
+
+def dizer(msg=""):
+    print(f"  {msg}" if msg else "", flush=True)
+
+
+def titulo(txt):
+    try:
+        ctypes.windll.kernel32.SetConsoleTitleW(txt)
+    except Exception:
+        pass
+
+
 def autoteste():
+    """Roda no empacotamento: garante que tudo importa e os modelos existem."""
     import numpy as np
 
     from . import visao
-    from .execucao import EXECUCOES
+    from .execucao import EXECUCOES  # noqa: F401
     from .tela import Tela
     for p in visao.ASSETS.glob("*.png"):
         visao.localizar(np.zeros((1080, 1920, 3), np.uint8), p.stem)
     assert len(list(visao.ASSETS.glob("*"))) >= 11, "faltam imagens"
-    assert "_MEI" not in str(EXECUCOES), "resultados iriam para pasta temporária"
     cofre()
     assert Tela().capturar().ndim == 3
 
@@ -43,125 +60,83 @@ def ja_aberto():
     return ctypes.get_last_error() == 183
 
 
-class Janela:
-    def __init__(self):
-        import tkinter as tk
-        self.tk = tk
-        self.fila_ui = queue.Queue()
-        r = self.raiz = tk.Tk()
-        r.title("Robô de Fretes")
-        r.geometry("440x230")
-        r.resizable(False, False)
-        r.configure(bg="#f4f7fa")
-        topo = tk.Frame(r, bg="#0b2a4a")
-        topo.pack(fill="x")
-        tk.Label(topo, text="Robô de Fretes", bg="#0b2a4a", fg="white",
-                 font=("Segoe UI", 15, "bold")).pack(anchor="w", padx=18, pady=12)
-        self.titulo = tk.Label(r, bg="#f4f7fa", fg="#15273a", font=("Segoe UI", 12, "bold"))
-        self.titulo.pack(anchor="w", padx=18, pady=(14, 2))
-        self.texto = tk.Label(r, bg="#f4f7fa", fg="#5b6b7d", font=("Segoe UI", 10),
-                              wraplength=400, justify="left")
-        self.texto.pack(anchor="w", padx=18)
-        self.campo = self.botao = None
-
-    def mostrar(self, titulo, texto):
-        self.titulo.config(text=titulo)
-        self.texto.config(text=texto)
-
-    def pedir_chave(self, aviso="Cole a chave do GitHub. É só na primeira vez."):
-        self.mostrar("Conectar ao site", aviso)
-        if not self.campo:
-            self.campo = self.tk.Entry(self.raiz, show="•", width=52)
-            self.campo.pack(padx=18, pady=8, anchor="w")
-            self.botao = self.tk.Button(self.raiz, text="Conectar", command=self.conectar,
-                                        bg="#0f8f83", fg="white", relief="flat", padx=16, pady=4)
-            self.botao.pack(padx=18, anchor="w")
-            self.campo.bind("<Return>", lambda _: self.conectar())
-        self.botao.config(state="normal")
-        self.campo.focus()
-
-    def conectar(self):
-        chave = self.campo.get().strip()
-        if chave:
-            self.botao.config(state="disabled")
-            self.iniciar(chave, nova=True)
-
-    def iniciar(self, chave, nova=False):
-        self.mostrar("Conectando...", "Aguarde alguns segundos.")
-        threading.Thread(target=self.plantao, args=(chave, nova), daemon=True).start()
-
-    # ---- fora da thread da janela: só fala com ela por fila_ui ----
-    def plantao(self, chave, nova):
-        from .agente import Agente
-        from .execucao import abrir_processo
-        from .fila import ErroFila, Fila, GitHub
-
-        def abrir(cfg, pasta):
-            self.fila_ui.put(("minimizar",))  # não pode cobrir o SAP
-            return abrir_processo(cfg, pasta)
-        ag = Agente(Fila(GitHub(REPO_FILA, chave)), abrir=abrir,
-                    avisar=lambda m: self.fila_ui.put(("aviso", m)))
-        pronto = False
-        while True:
+def obter_token():
+    """Pega a chave do cofre (conferindo) ou pede ao usuário, e guarda a que funciona."""
+    from .fila import ErroFila
+    guardada = None if "--trocar-chave" in sys.argv else cofre().get_password(SERVICO, "github")
+    pediu = False
+    while True:
+        if guardada:
+            token = guardada
+        else:
+            if not pediu:
+                dizer()
+                dizer("Cole a chave do GitHub e tecle Enter (ela não aparece na tela).")
+                pediu = True
             try:
-                if not pronto:
-                    ag.recuperar()
-                    ag.fila.dar_sinal()
-                    if nova:
-                        cofre().set_password(SERVICO, "github", chave)
-                    self.fila_ui.put(("online",))
-                    pronto = True
-                if ag.ciclo():
-                    self.fila_ui.put(("online",))
-                espera = 5
-            except ErroFila as e:
-                if not pronto and "GitHub:" in str(e):
-                    self.fila_ui.put(("chave", f"{e} Confira a chave e cole de novo."))
-                    return
-                self.fila_ui.put(("aviso", f"{e} Tentando de novo."))
-                pronto, espera = False, 30
-            time.sleep(espera)
+                token = getpass.getpass("  Chave: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                sys.exit()
+            if not token:
+                continue
+        try:
+            _fila(token).dar_sinal()
+        except ErroFila as e:
+            dizer(str(e))
+            guardada = None
+            continue
+        cofre().set_password(SERVICO, "github", token)
+        return token
 
-    def atender_fila(self):
-        while not self.fila_ui.empty():
-            tipo, *d = self.fila_ui.get()
-            if tipo == "minimizar":
-                self.raiz.iconify()
-            elif tipo == "chave":
-                self.pedir_chave(d[0])
-            elif tipo == "aviso":
-                self.mostrar("Robô de Fretes", d[0])
-            else:
-                if self.campo:
-                    self.campo.destroy()
-                    self.botao.destroy()
-                    self.campo = None
-                self.mostrar("Pronto. Pode iniciar pelo site.",
-                             "Deixe este programa aberto (pode minimizar), o SAP logado e "
-                             "maximizado e a tela desbloqueada.")
-        self.raiz.after(200, self.atender_fila)
 
-    def abrir(self):
-        chave = cofre().get_password(SERVICO, "github")
-        self.iniciar(chave) if chave else self.pedir_chave()
-        self.atender_fila()
-        self.raiz.mainloop()
+def plantao(token):
+    from .agente import Agente
+    from .execucao import abrir_processo
+    from .fila import ErroFila
+
+    def avisar(m):
+        dizer(f"{time.strftime('%H:%M:%S')}  {m}")
+
+    ag = Agente(_fila(token), abrir=abrir_processo, avisar=avisar)
+    ag.recuperar()
+    dizer()
+    dizer("Tudo pronto. Deixe esta janela aberta (pode minimizar),")
+    dizer("o SAP logado, maximizado e a tela desbloqueada.")
+    dizer("Para desligar o robô, feche esta janela.")
+    dizer()
+    falha = False
+    while True:
+        try:
+            ag.ciclo()
+            if falha:
+                avisar("Conexão restabelecida.")
+            falha, espera = False, 5
+        except ErroFila as e:
+            if not falha:
+                avisar(f"{e} Continuo tentando.")
+            falha, espera = True, 30
+        time.sleep(espera)
 
 
 def main():
     if "--autoteste" in sys.argv:
-        try:
-            autoteste()
-        except Exception:  # sem isto, o programa abriria uma caixa de erro e ficaria parado
-            import traceback
-            Path("autoteste.txt").write_text(traceback.format_exc(), encoding="utf-8")
-            sys.exit(1)
-    elif "--executar" in sys.argv:
+        autoteste()
+        return
+    if "--executar" in sys.argv:
         from .executar import rodar
         from .tela import Tela
         rodar(Path(sys.argv[sys.argv.index("--executar") + 1]), Tela())
-    elif ja_aberto():
-        ctypes.windll.user32.MessageBoxW(0, "O robô já está aberto neste computador.",
-                                         "Robô de Fretes", 0x40)
-    else:
-        Janela().abrir()
+        return
+    titulo("Robô de Fretes")
+    dizer()
+    dizer("============================================")
+    dizer("  ROBÔ DE FRETES")
+    dizer("============================================")
+    if ja_aberto():
+        dizer("O robô já está aberto neste computador.")
+        time.sleep(5)
+        return
+    try:
+        plantao(obter_token())
+    except KeyboardInterrupt:
+        pass

@@ -1,5 +1,5 @@
 """Robô de plantão: fica aberto no computador do SAP e executa os pedidos do site.
-Quem o usa é a janela do RoboFretes.exe (robo/programa.py).
+Quem o usa é a janela do robô (robo/programa.py).
 """
 import time
 

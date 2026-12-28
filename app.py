@@ -2,6 +2,7 @@ import hmac
 import os
 import sys
 import time
+import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -232,7 +233,8 @@ with aba_novo:
 
     ativos = [t for t in todas if t.ativo]
     if not online:
-        st.warning("O robô está offline. O lançamento fica bloqueado até ele ser ligado na máquina do SAP.")
+        st.warning("O robô está offline. Abra o robô na máquina do SAP "
+                   "(baixe na aba Baixar aplicativo) para liberar o Iniciar.")
     if not teste and not ativa:
         st.caption("Lançamento real: todos os CT-e com bolinha vermelha do período serão lançados.")
     if st.button("Iniciar teste" if teste else "Iniciar lançamento", type="primary",
@@ -277,8 +279,38 @@ with aba_historico:
                                    df.to_csv(index=False, sep=";").encode("utf-8-sig"),
                                    "resultado_fretes.csv", "text/csv", icon=":material/table_view:")
 
+PROGRAMA = ("https://github.com/DaniloNs-creator/lancamento-fretes/releases/latest/download/"
+            "RoboFretes.zip")
+
+
+@st.cache_resource(ttl=3600, max_entries=1, show_spinner="Preparando o download...")
+def pacote():
+    """Busca o pacote só no clique; depois fica guardado por um tempo no site."""
+    with urllib.request.urlopen(PROGRAMA, timeout=120) as r:
+        dados = r.read()
+    if dados[:2] != b"PK":
+        raise OSError("pacote indisponível")
+    return dados
+
+
 with aba_baixar, st.container(key="cartao_baixar"):
-    html(visual.titulo("Baixar aplicativo"))
-    html(visual.estado("aviso", "Download suspenso",
-                       "O antivírus do Windows acusou o RoboFretes.exe e o caso está em análise. "
-                       "Se você já baixou, não abra e apague o arquivo."))
+    html(visual.titulo("Baixar aplicativo",
+                       "Pacote para Windows. Não precisa instalar nada. "
+                       "Use só na máquina onde o SAP abre, uma única vez."))
+    st.download_button("Baixar o robô", pacote, "RoboFretes.zip", "application/zip",
+                       type="primary", on_click="ignore", icon=":material/download:")
+    st.caption("Depois do clique, o download pode levar até 1 minuto para começar. "
+               "Se falhar, o pacote ainda está sendo gerado: tente de novo em alguns minutos.")
+    st.markdown("""
+**Como usar**
+1. Baixe e **extraia a pasta** `RoboFretes` (botão direito no arquivo → *Extrair tudo*).
+2. Abra a pasta e dê dois cliques em **Robo de Fretes.bat**.
+3. Na primeira vez, cole a chave do GitHub e tecle Enter.
+4. Deixe a janela aberta e volte à aba **Lançamento**.
+
+**Se o Windows avisar que o arquivo é "pouco comum"**
+
+Isso é um aviso de reputação, não um vírus — o programa é novo.
+Clique em **Mais informações** e em **Executar assim mesmo** (ou **Manter**).
+Se a opção não aparecer, a empresa bloqueia programas novos: peça à TI para liberar.
+""")

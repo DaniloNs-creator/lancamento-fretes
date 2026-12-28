@@ -14,9 +14,10 @@ from . import cadastro
 from .fila import VALIDADE_PEDIDO, segundos_desde
 
 RAIZ = Path(__file__).parent.parent
-PROGRAMA = getattr(sys, "frozen", False)  # RoboFretes.exe
-EXECUCOES = (Path(os.environ["LOCALAPPDATA"]) / "RoboFretes" if PROGRAMA
-             else RAIZ / "dados") / "execucoes"
+# Resultados vão para uma pasta sempre gravável, mesmo que o robô seja extraído em Arquivos de Programas
+EXECUCOES = (Path(os.environ["LOCALAPPDATA"]) / "RoboFretes" / "execucoes"
+             if os.name == "nt" and os.environ.get("LOCALAPPDATA")
+             else RAIZ / "dados" / "execucoes")
 ATIVOS = ("aguardando", "contagem", "rodando")
 
 
@@ -69,8 +70,7 @@ def abrir_processo(config, pasta=None):
     pasta.mkdir(parents=True)
     (pasta / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     with open(pasta / "saida.txt", "w", encoding="utf-8") as saida:
-        comando = ["--executar"] if PROGRAMA else ["-m", "robo.executar"]
-        p = subprocess.Popen([sys.executable, *comando, str(pasta)], cwd=pasta if PROGRAMA else RAIZ,
+        p = subprocess.Popen([sys.executable, "-m", "robo.executar", str(pasta)], cwd=RAIZ,
                              stdout=saida, stderr=subprocess.STDOUT,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return p, pasta

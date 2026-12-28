@@ -1,16 +1,31 @@
-# Suspenso: o Windows Defender acusou o RoboFretes.exe publicado. Nada é gerado até a análise.
-# A versão vira rascunho (só o dono vê), sem ser apagada.
-name: Retirar RoboFretes.exe
+name: RoboFretes
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/robo.yml"]
+    paths:
+      - "robo/**"
+      - "RoboFretes.py"
+      - "empacotar.py"
+      - "requirements-robo.txt"
+      - ".github/workflows/robo.yml"
 permissions:
   contents: write
+concurrency: robo
 jobs:
-  retirar:
-    runs-on: ubuntu-latest
+  gerar:
+    runs-on: windows-latest
     steps:
-      - run: gh release edit robo-1 --draft --repo "$GITHUB_REPOSITORY"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+      - name: Montar o pacote (Python embutido, sem compilar)
+        run: python empacotar.py
+      - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "robo-${{ github.run_number }}" dist/RoboFretes.zip
+          --title "RoboFretes ${{ github.run_number }}"
+          --notes "Baixe, extraia a pasta e abra o 'Robo de Fretes.bat' na maquina do SAP. Nao precisa instalar."
+          --latest

@@ -4,4 +4,3 @@ pillow
 pyautogui
 pyperclip
 keyring
-pyinstaller
