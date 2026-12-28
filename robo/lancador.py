@@ -33,7 +33,6 @@ class Lancador:
         self.limite = limite
         self.tempo_consulta = tempo_consulta
         self.tempo_lancamento = tempo_lancamento
-        self.filtro_criado = False
         self.lancados = 0
         self.falhas = 0
 
@@ -90,7 +89,6 @@ class Lancador:
 
     # ---------- consulta ----------
     def consultar(self, alvo, data_ini, data_fim):
-        self.filtro_criado = False
         self._fechar_janelas()
         dx, dy = self.esperar_modelo("comando", 30, "a janela do SAP aberta e maximizada")
         self.t.clicar(130 + dx, 103 + dy)
@@ -148,14 +146,12 @@ class Lancador:
             d = self.esperar_modelo("filtro", 20, "a janela de filtro")
 
         fx, fy = d
-        if not self.filtro_criado:
-            self.t.dormir(0.4)
-            if not visao.filtro_ja_definido(self.t.capturar(), fx, fy):
-                self._excluir_verdes(fx, fy)
-            self.filtro_criado = True
-        else:
-            self.esperar(lambda i: visao.filtro_ja_definido(i, fx, fy), 10,
-                         "o filtro que exclui os verdes")
+        # O SAP desfaz o filtro ao lançar, então em vez de confiar numa trava
+        # conferimos sempre: se o filtro que exclui os verdes não está definido,
+        # recriamos. Assim o robô segue para os próximos vermelhos.
+        self.t.dormir(0.4)
+        if not visao.filtro_ja_definido(self.t.capturar(), fx, fy):
+            self._excluir_verdes(fx, fy)
         self.t.clicar(829 + fx, 692 + fy)          # confirmar
         self.t.afastar_mouse()
 

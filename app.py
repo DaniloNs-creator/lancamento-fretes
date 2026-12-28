@@ -301,16 +301,15 @@ with aba_baixar, st.container(key="cartao_baixar"):
                        type="primary", on_click="ignore", icon=":material/download:")
     st.caption("Depois do clique, o download pode levar até 1 minuto para começar. "
                "Se falhar, o pacote ainda está sendo gerado: tente de novo em alguns minutos.")
-    st.markdown("""
-**Como usar**
-1. Baixe e **extraia a pasta** `RoboFretes` (botão direito no arquivo → *Extrair tudo*).
-2. Abra a pasta e dê dois cliques em **Robo de Fretes.bat**.
-3. Na primeira vez, cole a chave do GitHub e tecle Enter.
-4. Deixe a janela aberta e volte à aba **Lançamento**.
-
-**Se o Windows avisar que o arquivo é "pouco comum"**
-
-Isso é um aviso de reputação, não um vírus — o programa é novo.
-Clique em **Mais informações** e em **Executar assim mesmo** (ou **Manter**).
-Se a opção não aparecer, a empresa bloqueia programas novos: peça à TI para liberar.
-""")
+    st.write("")
+    html(visual.titulo("Como usar", "Só na máquina onde o SAP abre, e uma única vez."))
+    html(visual.passos([
+        "Baixe e <b>extraia a pasta</b> <b>RoboFretes</b> (botão direito no arquivo → <b>Extrair tudo</b>).",
+        "Abra a pasta e dê dois cliques em <b>Robo de Fretes.bat</b>.",
+        "Na primeira vez, cole a <b>chave do GitHub</b> e tecle Enter.",
+        "Deixe a janela aberta e volte à aba <b>Lançamento</b>."]))
+    html(visual.nota(
+        'Se o Windows avisar que o arquivo é <b>"pouco comum"</b>: é um aviso de reputação, '
+        'não um vírus — o programa é novo. Clique em <b>Mais informações</b> e em '
+        '<b>Executar assim mesmo</b> (ou <b>Manter</b>). Se a opção não aparecer, a empresa '
+        'bloqueia programas novos: peça à TI para liberar.'))
