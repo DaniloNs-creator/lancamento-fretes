@@ -343,19 +343,17 @@ class Lancador:
         self.t.clicar(377 + p.dx, 428 + p.dy)      # Continuar
         self.t.afastar_mouse()
         # Daqui até a confirmação o pedido de parada espera: o SAP já está lançando.
-        # Esperamos o SAP TERMINAR: o painel "Etapas da CT-e" aparece com as 5 etapas
-        # pintadas (nenhuma apagada). Só isso sinaliza que voltou para a lista; quem
-        # foi lançado é confirmado em processar, refazendo o filtro e vendo se a linha
-        # saiu dos vermelhos (igual à conferência manual).
-        def terminou(img):
-            c = visao.etapas_cores(img)
-            return c if c and all(x != "apagado" for x in c) else None
+        # Só esperamos o SAP VOLTAR para a lista (a janela de detalhe some). Não lemos
+        # painel nenhum — era isso que travava. Quem foi lançado é confirmado em
+        # processar, refazendo o filtro e vendo se a linha saiu dos vermelhos.
+        def voltou(img):
+            return visao.localizar(img, "lista") is not None and visao.localizar(img, "detalhe") is None
         try:
-            self.esperar(terminou, self.tempo_lancamento,
-                         "a confirmação do lançamento", pode_parar=False)
+            self.esperar(voltou, self.tempo_lancamento,
+                         "o SAP voltar para a lista após o lançamento", pode_parar=False)
         except TelaInesperada as e:
             self.evento("resultado", numero=linha.numero, chave=chave, situacao="Verificar",
-                        obs="Cliquei em Continuar, mas o SAP não confirmou.")
+                        obs="Cliquei em Continuar, mas o SAP não voltou para a lista.")
             raise TelaInesperada(f"CT-e {linha.numero}: {e} Verifique no SAP antes de relançar.")
         return "Enviado", "", chave
 
