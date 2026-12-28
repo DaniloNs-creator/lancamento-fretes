@@ -48,14 +48,20 @@ def montar(saida=RAIZ / "dist"):
         z.extractall(runtime)
     emb.unlink()
 
-    pth = next(runtime.glob("python*._pth"))  # habilita site-packages (import site)
-    pth.write_text(pth.read_text().replace("#import site", "import site"))
+    # habilita site-packages (import site) e põe a pasta do pacote (..) no caminho,
+    # para o Python embutido achar RoboFretes.py e a pasta robo
+    pth = next(runtime.glob("python*._pth"))
+    texto = pth.read_text().replace("#import site", "import site")
+    pth.write_text(texto.rstrip() + "\n..\n")
 
     getpip = saida / "get-pip.py"
     baixar(GETPIP, getpip)
     py = str(runtime / "python.exe")
     subprocess.run([py, str(getpip), "--no-warn-script-location"], check=True)
     getpip.unlink()
+    # setuptools é preciso para montar o pyautogui (que vem só como código-fonte)
+    subprocess.run([py, "-m", "pip", "install", "--no-warn-script-location",
+                    "setuptools", "wheel"], check=True)
     subprocess.run([py, "-m", "pip", "install", "--no-warn-script-location",
                     "-r", str(RAIZ / "requirements-robo.txt")], check=True)
 
