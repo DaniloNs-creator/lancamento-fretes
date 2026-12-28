@@ -342,11 +342,15 @@ class Lancador:
         self._checar_parada()
         self.t.clicar(377 + p.dx, 428 + p.dy)      # Continuar
         self.t.afastar_mouse()
-        # Daqui até a confirmação o pedido de parada espera: o SAP já está lançando
+        # Daqui até a confirmação o pedido de parada espera: o SAP já está lançando.
+        # Confirmamos pelas CORES das 5 etapas do painel de baixo (robusto). Não lemos
+        # mais o NÚMERO do painel, que ficava em posição variável e travava a conferência.
+        def terminou(img):
+            c = visao.etapas_cores(img)
+            return c if c and all(x != "apagado" for x in c) else None
         try:
-            cores = self.esperar(lambda i: visao.etapas_do_cte(i, linha.numero),
-                                 self.tempo_lancamento, "a confirmação do lançamento",
-                                 pode_parar=False)
+            cores = self.esperar(terminou, self.tempo_lancamento,
+                                 "a confirmação do lançamento", pode_parar=False)
         except TelaInesperada as e:
             self.evento("resultado", numero=linha.numero, chave=chave, situacao="Verificar",
                         obs="Cliquei em Continuar, mas o SAP não confirmou.")

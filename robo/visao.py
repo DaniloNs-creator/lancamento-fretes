@@ -208,14 +208,18 @@ def _ler_item(img, dx, dy):
     return ler_digitos(img, 312 + dx - 8 * n, 492 + dy, maximo=n)
 
 
-def etapas_do_cte(img, numero):
-    """Cores das 5 etapas, se o painel de baixo já mostra este CT-e; senão None."""
+def etapas_cores(img):
+    """Cores das 5 etapas do painel "Etapas da CT-e" de baixo, ou None se o painel
+    (com a lista atrás) não está na tela.
+
+    Não lê o NÚMERO do painel: ele ficava em posição variável e derrubava a
+    conferência. Quem acabou de ser lançado é o CT-e aberto; a confirmação é a cor
+    das etapas (verde = lançado).
+    """
     d = localizar(img, "etapas")
     if d is None or localizar(img, "lista") is None:
         return None
     dx, dy = d
-    if ler_digitos(img, 120 + dx, 667 + dy, maximo=len(numero)) != numero:
-        return None
     return [cor_status(img, 12 + dx, 719 + ALTURA_LINHA * i + dy) for i in range(5)]
 
 

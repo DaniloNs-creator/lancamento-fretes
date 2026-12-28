@@ -16,8 +16,14 @@ CSS = """
   --raio:16px;
 }
 
-html,body,[class*="st-"],.stMarkdown,button,input,textarea,.stDataFrame{
+.stApp,.stApp button,.stApp input,.stApp textarea,.stApp select,
+.stApp p,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4,.stMarkdown{
   font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+/* NÃO deixar o Inter sobrepor a fonte dos ícones do Streamlit (Material Symbols),
+   senão os ícones viram texto ("stop_circle", setas dos expansores). */
+[data-testid="stIconMaterial"],.material-symbols-rounded,.material-symbols-outlined,
+.material-icons,[data-testid="stExpanderToggleIcon"]{
+  font-family:'Material Symbols Rounded','Material Symbols Outlined','Material Icons'!important}
 .stApp{background:
   radial-gradient(1200px 520px at 100% -10%,#e9f1fb 0%,rgba(233,241,251,0) 60%),
   radial-gradient(900px 480px at -10% 0%,#eaf6f3 0%,rgba(234,246,243,0) 55%),var(--fundo)}
