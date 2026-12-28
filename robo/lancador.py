@@ -343,22 +343,32 @@ class Lancador:
         self.t.clicar(377 + p.dx, 428 + p.dy)      # Continuar
         self.t.afastar_mouse()
         # Daqui até a confirmação o pedido de parada espera: o SAP já está lançando.
-        # Confirmamos pelas CORES das 5 etapas do painel de baixo (robusto). Não lemos
-        # mais o NÚMERO do painel, que ficava em posição variável e travava a conferência.
+        # Esperamos o SAP TERMINAR: o painel "Etapas da CT-e" aparece com as 5 etapas
+        # pintadas (nenhuma apagada). Só isso sinaliza que voltou para a lista; quem
+        # foi lançado é confirmado em processar, refazendo o filtro e vendo se a linha
+        # saiu dos vermelhos (igual à conferência manual).
         def terminou(img):
             c = visao.etapas_cores(img)
             return c if c and all(x != "apagado" for x in c) else None
         try:
-            cores = self.esperar(terminou, self.tempo_lancamento,
-                                 "a confirmação do lançamento", pode_parar=False)
+            self.esperar(terminou, self.tempo_lancamento,
+                         "a confirmação do lançamento", pode_parar=False)
         except TelaInesperada as e:
             self.evento("resultado", numero=linha.numero, chave=chave, situacao="Verificar",
                         obs="Cliquei em Continuar, mas o SAP não confirmou.")
             raise TelaInesperada(f"CT-e {linha.numero}: {e} Verifique no SAP antes de relançar.")
-        if all(c == "verde" for c in cores):
-            return "Lançado", "", chave
-        ruins = [str(10 * (i + 1)) for i, c in enumerate(cores) if c != "verde"]
-        return "Erro", f"Etapa(s) {', '.join(ruins)} sem verde.", chave
+        return "Enviado", "", chave
+
+    def _linha_ainda_na_lista(self, numero):
+        """True se o CT-e ainda aparece na lista já filtrada — ou seja, continua
+        pendente (não virou verde, que o filtro excluiria). Varre do topo ao fim."""
+        self.ir_para_topo()
+        linhas = self._ler_lista_estavel()
+        while linhas:
+            if any(l.numero == numero for l in linhas):
+                return True
+            linhas = self._descer(linhas)
+        return False
 
     def processar(self, alvo, data_ini, data_fim):
         """Lança todos os vermelhos da transportadora. True = pode seguir para a próxima."""
@@ -377,6 +387,15 @@ class Lancador:
             tentados.add(linha.numero)
             self.evento("atual", numero=linha.numero)
             situacao, obs, chave = self.lancar(linha, alvo)
+            if situacao == "Enviado":
+                # O SAP desfaz o filtro ao lançar: seleciona a coluna Status, aperta o
+                # filtro e refaz o filtro dos verdes. Depois confere se este CT-e saiu
+                # dos vermelhos (ficou verde) — a confirmação real de que foi lançado.
+                self.filtrar_e_ordenar()
+                if self._linha_ainda_na_lista(linha.numero):
+                    situacao, obs = "Erro", "Cliquei em Continuar, mas o CT-e continua pendente no SAP."
+                else:
+                    situacao, obs = "Lançado", ""
             self.evento("resultado", numero=linha.numero, chave=chave,
                         situacao=situacao, obs=obs)
             if situacao == "Teste":
@@ -389,6 +408,3 @@ class Lancador:
             elif situacao == "Lançado":
                 self.falhas = 0
                 self.lancados += 1
-                self.filtrar_e_ordenar()           # o SAP desfaz o filtro ao lançar
-            if situacao == "Erro" and "Etapa" in obs:
-                self.filtrar_e_ordenar()
