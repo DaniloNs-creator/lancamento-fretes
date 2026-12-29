@@ -285,7 +285,7 @@ class Lancador:
         self.t.dormir(0.25)
         self.t.escrever(alvo.pedido)
         self.t.teclar("tab")
-        self.t.dormir(0.3)
+        self.t.dormir(2)                           # espera o SAP reagir ao pedido antes de digitar a linha
         self.t.escrever(alvo.item)
         self.t.teclar("enter")
         self.t.afastar_mouse()
@@ -359,12 +359,20 @@ class Lancador:
 
     def _linha_ainda_na_lista(self, numero):
         """True se o CT-e ainda aparece na lista já filtrada — ou seja, continua
-        pendente (não virou verde, que o filtro excluiria). Varre do topo ao fim."""
+        pendente (não virou verde, que o filtro excluiria).
+
+        A lista está em ordem decrescente de Nº de CT-e (filtrar_e_ordenar acabou
+        de ordenar), então não precisamos rolar até o fim: assim que aparece um Nº
+        menor que o alvo, já passamos da posição dele — abaixo só há menores — e
+        podemos concluir que saiu da lista."""
+        alvo = int(numero)
         self.ir_para_topo()
         linhas = self._ler_lista_estavel()
         while linhas:
             if any(l.numero == numero for l in linhas):
                 return True
+            if any(l.numero and int(l.numero) < alvo for l in linhas):
+                return False
             linhas = self._descer(linhas)
         return False
 
