@@ -283,9 +283,10 @@ PROGRAMA = ("https://github.com/DaniloNs-creator/lancamento-fretes/releases/late
             "RoboFretes.zip")
 
 
-@st.cache_resource(ttl=3600, max_entries=1, show_spinner="Preparando o download...")
+@st.cache_resource(ttl=300, max_entries=1, show_spinner="Preparando o download...")
 def pacote():
-    """Busca o pacote só no clique; depois fica guardado por um tempo no site."""
+    """Busca o pacote só no clique; depois fica guardado por alguns minutos no site.
+    Cache curto (5 min) para que uma versão nova do robô chegue rápido ao download."""
     with urllib.request.urlopen(PROGRAMA, timeout=120) as r:
         dados = r.read()
     if dados[:2] != b"PK":
