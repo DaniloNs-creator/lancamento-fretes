@@ -62,7 +62,8 @@ class Criador:
             pass
 
     def _pausar(self):
-        """Dá tempo do SAP carregar a tela antes do próximo passo."""
+        """Dá tempo do SAP terminar de abrir/carregar a tela ANTES da próxima ação,
+        para o campo já existir quando o robô for clicar ou digitar."""
         self.t.dormir(self.pausa)
 
     def esperar(self, teste, tempo, oque, pode_parar=True):
@@ -81,44 +82,44 @@ class Criador:
         return self.esperar(lambda i: visao.localizar(i, nome), tempo, oque)
 
     def _digitar(self, x, y, valor):
-        """Clica no campo, limpa, digita e espera a tela reagir."""
+        """Espera a tela abrir, clica no campo, limpa e digita."""
+        self._pausar()                 # espera ANTES: o campo precisa já existir
         self._checar_parada()
         self.t.clicar(x, y)
-        self.t.dormir(0.4)
+        self.t.dormir(0.5)
         self.t.teclar("ctrl", "a")
         self.t.escrever(valor)
         self.t.afastar_mouse()
-        self._pausar()
 
     def _campo(self, valor):
         """Digita no campo que já está em foco (por exemplo, depois de um Tab)."""
+        self._pausar()
         self._checar_parada()
         self.t.teclar("ctrl", "a")
         self.t.escrever(valor)
         self.t.afastar_mouse()
-        self._pausar()
 
     def _tecla(self, *teclas):
-        """Tecla (Enter, Tab...) e espera o SAP processar/carregar."""
+        """Espera a tela e então tecla (Enter, Tab, F4...)."""
+        self._pausar()
         self._checar_parada()
         self.t.teclar(*teclas)
         self.t.afastar_mouse()
-        self._pausar()
 
     def _clicar(self, x, y, vezes=1):
+        self._pausar()
         self._checar_parada()
         self.t.clicar(x, y, vezes=vezes)
         self.t.afastar_mouse()
-        self._pausar()
 
     def _clicar_modelo(self, nome, tempo, oque):
-        self.esperar_modelo(nome, tempo, oque)
+        self.esperar_modelo(nome, tempo, oque)   # espera a tela aparecer
+        self._pausar()                           # e ainda dá um tempo para carregar
         c = visao.centro(self.t.capturar(), nome)
         if c is None:
             raise TelaInesperada(f"Não achei na tela: {oque}.")
         self.t.clicar(*c)
         self.t.afastar_mouse()
-        self._pausar()
 
     # ---------- fluxo ----------
     def criar(self, alvo, data_ini_val, data_fim_val):
@@ -193,9 +194,7 @@ class Criador:
         self._tecla("enter")
         self._foto("p05_item")
         # O SAP pede o Centro (planta) do item; o cursor já fica no campo.
-        self.t.escrever(CENTRO)
-        self.t.afastar_mouse()
-        self._pausar()
+        self._campo(CENTRO)
         self._tecla("enter")
         self._foto("p06_centro")
 
@@ -227,9 +226,7 @@ class Criador:
         self._foto("p10_preco")
 
     def gravar(self, alvo):
-        self._checar_parada()
-        self.t.teclar("ctrl", "s")                   # Gravar
-        self.t.afastar_mouse()
+        self._tecla("ctrl", "s")                     # Gravar (espera a tela antes)
         try:
             numero = self.esperar(visao.numero_pedido_criado, self.tempo,
                                   "a confirmação do pedido criado", pode_parar=False)
