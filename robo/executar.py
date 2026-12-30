@@ -82,7 +82,7 @@ def rodar(pasta, tela):
                     modo_teste=cfg["modo_teste"], limite=cfg["limite"],
                     tempo_lancamento=cfg.get("tempo_lancamento", 180))
     criador = Criador(tela, reg.evento, parar=parar, modo_teste=cfg["modo_teste"],
-                      tempo=cfg.get("tempo_criacao", 180))
+                      tempo=cfg.get("tempo_criacao", 180), pausa=cfg.get("pausa_criacao", 2.0))
     try:
         robo.contagem(cfg["espera"])
         for d in cfg["transportadoras"]:

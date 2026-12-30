@@ -15,9 +15,10 @@ Fluxo confirmado com o usuário (SAP PTB2, 1920x1080, maximizado, escala 100%):
 Mudam por transportadora apenas CNPJ, quantidade de CT-e e valor total; as datas
 de validade vêm por execução; o resto é constante.
 
-Observação: as coordenadas vêm do vídeo de exemplo. Cada passo salva uma foto
-(evento "foto"), para afinar as posições no primeiro teste no SAP real, do mesmo
-jeito que o lançador de CT-e foi ajustado.
+Entre cada passo (digitação, Tab, Enter, clique de preenchimento) o robô espera
+alguns segundos (PAUSA), para o SAP terminar de carregar a tela e mostrar os
+campos antes do próximo passo. Cada passo também salva uma foto (evento "foto"),
+para afinar as posições no primeiro teste no SAP real.
 """
 from . import visao
 from .lancador import Interrompido, TelaInesperada
@@ -33,15 +34,18 @@ CENTRO = "BR10"              # Centro (planta) do item
 CONTA_RAZAO = "33101001"
 CENTRO_CUSTO = "102300"
 IVA = "F4"                   # Cód.imposto na aba Fatura
+PAUSA = 2.0                  # espera, em segundos, após cada ação de preenchimento
 
 
 class Criador:
-    def __init__(self, tela, evento, parar=lambda: False, modo_teste=False, tempo=180):
+    def __init__(self, tela, evento, parar=lambda: False, modo_teste=False, tempo=180,
+                 pausa=PAUSA):
         self.t = tela
         self.evento = evento
         self.parar = parar
         self.modo_teste = modo_teste
         self.tempo = tempo
+        self.pausa = pausa
 
     # ---------- apoio ----------
     def _checar_parada(self):
@@ -56,6 +60,10 @@ class Criador:
             self.evento("foto", nome=nome, img=self.t.capturar())
         except Exception:
             pass
+
+    def _pausar(self):
+        """Dá tempo do SAP carregar a tela antes do próximo passo."""
+        self.t.dormir(self.pausa)
 
     def esperar(self, teste, tempo, oque, pode_parar=True):
         fim = self.t.agora() + tempo
@@ -73,10 +81,27 @@ class Criador:
         return self.esperar(lambda i: visao.localizar(i, nome), tempo, oque)
 
     def _digitar(self, x, y, valor):
+        """Clica no campo, limpa, digita e espera a tela reagir."""
         self._checar_parada()
         self.t.clicar(x, y)
+        self.t.dormir(0.4)
         self.t.teclar("ctrl", "a")
         self.t.escrever(valor)
+        self.t.afastar_mouse()
+        self._pausar()
+
+    def _tecla(self, *teclas):
+        """Tecla (Enter, Tab...) e espera o SAP processar/carregar."""
+        self._checar_parada()
+        self.t.teclar(*teclas)
+        self.t.afastar_mouse()
+        self._pausar()
+
+    def _clicar(self, x, y, vezes=1):
+        self._checar_parada()
+        self.t.clicar(x, y, vezes=vezes)
+        self.t.afastar_mouse()
+        self._pausar()
 
     def _clicar_modelo(self, nome, tempo, oque):
         self.esperar_modelo(nome, tempo, oque)
@@ -85,6 +110,7 @@ class Criador:
             raise TelaInesperada(f"Não achei na tela: {oque}.")
         self.t.clicar(*c)
         self.t.afastar_mouse()
+        self._pausar()
 
     # ---------- fluxo ----------
     def criar(self, alvo, data_ini_val, data_fim_val):
@@ -107,14 +133,13 @@ class Criador:
     def abrir(self):
         dx, dy = self.esperar_modelo("comando", 30, "a janela do SAP aberta e maximizada")
         self.t.clicar(130 + dx, 103 + dy)
+        self.t.dormir(0.4)
         self.t.escrever("/n" + TRANSACAO)
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
         self.esperar_modelo("me21n", 40, "a tela Criar pedido (ME21N)")
         self._foto("p01_me21n")
         self._digitar(120, 154, TIPO_PEDIDO)        # tipo de pedido FO
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
 
     def cabecalho(self, alvo):
         if visao.localizar(self.t.capturar(), "lbl_org") is None:
@@ -123,26 +148,22 @@ class Criador:
         self._digitar(188 + dx, 235 + dy, ORG_COMPRAS)
         self._digitar(185 + dx, 262 + dy, GRP_COMPRADORES)
         self._digitar(186 + dx, 289 + dy, EMPRESA)
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
         self._foto("p02_organizacao")
 
     def fornecedor(self, alvo):
         if not alvo.cnpj:
             raise TelaInesperada("Sem CNPJ não consigo achar o fornecedor no Match Code.")
-        self.t.clicar(545, 154)                      # foca o campo Fornecedor
-        self.t.clicar(632, 154)                      # ícone do Match Code
-        self.t.afastar_mouse()
+        self._clicar(545, 154)                       # foca o campo Fornecedor
+        self._clicar(632, 154)                       # ícone do Match Code
         self.esperar_modelo("matchcode", 20, "a janela de busca do fornecedor")
         dx, dy = self.esperar_modelo(
             "idfiscal", 15, "a aba de busca por informações fiscais (Nº ID fiscal)")
         self._digitar(947 + dx, 258 + dy, alvo.cnpj)
         self._clicar_modelo("iniciar_pesq", 15, "o botão Iniciar pesquisa")
-        self.t.dormir(1.2)                           # a lista de resultados aparece
         self._foto("p03_fornecedor")
-        self.t.clicar(900, 174, vezes=2)             # duplo clique no fornecedor achado
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._clicar(900, 174, vezes=2)              # duplo clique no fornecedor achado
+        self._tecla("enter")
         self.esperar_modelo("me21n", 30, "a volta ao pedido com o fornecedor preenchido")
 
     def datas(self, data_ini_val, data_fim_val):
@@ -150,8 +171,7 @@ class Criador:
         dx, dy = self.esperar_modelo("lbl_inic", 20, "os campos de validade")
         self._digitar(212 + dx, 235 + dy, data_ini_val)
         self._digitar(212 + dx, 262 + dy, data_fim_val)
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
         self._foto("p04_datas")
 
     def item(self, alvo):
@@ -160,13 +180,13 @@ class Criador:
         self._digitar(360, 480, MATERIAL)            # Material
         self._digitar(735, 480, alvo.quantidade)     # Qtd.pedido
         self._digitar(990, 480, alvo.valor)          # Preço líq. (valor total; o SAP recalcula)
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
         self._foto("p05_item")
         # O SAP pede o Centro (planta) do item; o cursor já fica no campo.
         self.t.escrever(CENTRO)
-        self.t.teclar("enter")
         self.t.afastar_mouse()
+        self._pausar()
+        self._tecla("enter")
         self._foto("p06_centro")
 
     def classificacao(self):
@@ -174,30 +194,26 @@ class Criador:
         dx, dy = self.esperar_modelo("lbl_conta", 20, "os campos da classificação contábil")
         self._digitar(210 + dx, 613 + dy, CONTA_RAZAO)      # Conta do Razão
         self._digitar(210 + dx, 667 + dy, CENTRO_CUSTO)     # Centro custo
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
         self._foto("p07_classcont")
 
     def fatura(self):
         self._clicar_modelo("tab_fatura", 25, "a aba Fatura")
         dx, dy = self.esperar_modelo("lbl_imposto", 20, "o campo Cód.imposto (IVA)")
         self._digitar(595 + dx, 748 + dy, IVA)
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
         self._foto("p08_fatura")
 
     def fornecimento(self):
         self._clicar_modelo("tab_fornec", 25, "a aba Fornecimento")
         dx, dy = self.esperar_modelo("tab_fornec", 10, "a aba Fornecimento aberta")
-        self.t.clicar(716 + dx, 558 + dy)            # desmarca o "EM" (entrada de mercadorias)
-        self.t.afastar_mouse()
+        self._clicar(716 + dx, 558 + dy)             # desmarca o "EM" (entrada de mercadorias)
         self._foto("p09_fornecimento")
 
     def preco(self, alvo):
         # Cabeçalho recolhido nesta altura: grid do item na linha de cima.
         self._digitar(615, 237, alvo.valor)          # Preço líq. de novo
-        self.t.teclar("enter")
-        self.t.afastar_mouse()
+        self._tecla("enter")
         self._foto("p10_preco")
 
     def gravar(self, alvo):

@@ -32,7 +32,7 @@ class FakeCriador:
     """Finge criar o pedido no ME21N. O modo teste devolve "" (não grava)."""
     criado = []
 
-    def __init__(self, tela, evento, parar=None, modo_teste=False, tempo=180):
+    def __init__(self, tela, evento, parar=None, modo_teste=False, tempo=180, **kw):
         self.modo_teste = modo_teste
 
     def criar(self, alvo, data_ini_val, data_fim_val):
