@@ -90,6 +90,14 @@ class Criador:
         self.t.afastar_mouse()
         self._pausar()
 
+    def _campo(self, valor):
+        """Digita no campo que já está em foco (por exemplo, depois de um Tab)."""
+        self._checar_parada()
+        self.t.teclar("ctrl", "a")
+        self.t.escrever(valor)
+        self.t.afastar_mouse()
+        self._pausar()
+
     def _tecla(self, *teclas):
         """Tecla (Enter, Tab...) e espera o SAP processar/carregar."""
         self._checar_parada()
@@ -145,9 +153,11 @@ class Criador:
         if visao.localizar(self.t.capturar(), "lbl_org") is None:
             self._clicar_modelo("tab_org", 20, "a aba Dados organizacionais")
         dx, dy = self.esperar_modelo("lbl_org", 20, "os campos de organização de compras")
-        self._digitar(188 + dx, 235 + dy, ORG_COMPRAS)
-        self._digitar(185 + dx, 262 + dy, GRP_COMPRADORES)
-        self._digitar(186 + dx, 289 + dy, EMPRESA)
+        self._digitar(188 + dx, 235 + dy, ORG_COMPRAS)   # Org.compras: clica e digita
+        self._tecla("tab")                               # Tab -> Grupo de compradores
+        self._campo(GRP_COMPRADORES)
+        self._tecla("tab")                               # Tab -> Empresa
+        self._campo(EMPRESA)
         self._tecla("enter")
         self._foto("p02_organizacao")
 
@@ -155,7 +165,7 @@ class Criador:
         if not alvo.cnpj:
             raise TelaInesperada("Sem CNPJ não consigo achar o fornecedor no Match Code.")
         self._clicar(545, 154)                       # foca o campo Fornecedor
-        self._clicar(632, 154)                       # ícone do Match Code
+        self._tecla("f4")                            # F4 abre o Match Code (ajuda de pesquisa do SAP)
         self.esperar_modelo("matchcode", 20, "a janela de busca do fornecedor")
         dx, dy = self.esperar_modelo(
             "idfiscal", 15, "a aba de busca por informações fiscais (Nº ID fiscal)")
