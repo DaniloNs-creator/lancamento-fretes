@@ -168,13 +168,14 @@ class Criador:
         self._clicar(545, 154)                       # foca o campo Fornecedor
         self._tecla("f4")                            # F4 abre o Match Code (ajuda de pesquisa do SAP)
         self.esperar_modelo("matchcode", 20, "a janela de busca do fornecedor")
-        dx, dy = self.esperar_modelo(
-            "idfiscal", 15, "a aba de busca por informações fiscais (Nº ID fiscal)")
-        self._digitar(947 + dx, 258 + dy, alvo.cnpj)
-        self._clicar_modelo("iniciar_pesq", 15, "o botão Iniciar pesquisa")
-        self._foto("p03_fornecedor")
-        self._clicar(900, 174, vezes=2)              # duplo clique no fornecedor achado
-        self._tecla("enter")
+        self._foto("p03_matchcode")
+        # O SAP abre o Match Code já com o cursor em "Nº ID fiscal 1" (aba fiscal).
+        # Não clico por coordenada (a janela por F4 fica em posição variável):
+        # digito no campo já focado, Enter pesquisa e Enter escolhe o único achado.
+        self._campo(alvo.cnpj)
+        self._tecla("enter")                         # Iniciar pesquisa
+        self._foto("p03b_resultado")
+        self._tecla("enter")                         # escolhe o fornecedor encontrado
         self.esperar_modelo("me21n", 30, "a volta ao pedido com o fornecedor preenchido")
 
     def datas(self, data_ini_val, data_fim_val):
