@@ -23,11 +23,12 @@ ATIVOS = ("aguardando", "contagem", "rodando")
 
 def validar(cfg):
     """Confere tudo de novo no robô: nada que venha de fora é digitado sem validação."""
+    criar = cfg.get("criar_pedido", False)
     alvos = [cadastro.normalizar(t) for t in cfg.get("transportadoras", [])]
     if not alvos:
         return "Nenhuma transportadora."
     for t in alvos:
-        if e := cadastro.erros(t):
+        if e := cadastro.erros(t, criar=criar):
             return f"{t.rotulo or 'Transportadora'}: {', '.join(e)}."
     try:
         datas = []
@@ -41,6 +42,10 @@ def validar(cfg):
             return "Opções fora do limite."
         if not isinstance(cfg["modo_teste"], bool):
             return "Modo teste inválido."
+        if criar:
+            for k in ("data_ini_val", "data_fim_val"):
+                if not re.fullmatch(r"\d{8}", str(cfg.get(k, ""))):
+                    return "Validade do pedido inválida."
     except (KeyError, TypeError, ValueError):
         return "Pedido incompleto ou inválido."
     return None

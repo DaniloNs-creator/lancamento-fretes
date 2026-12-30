@@ -195,23 +195,38 @@ with aba_novo:
 
     with st.container(key="cartao_transportadoras"):
         html(visual.titulo("Transportadoras",
-                           "Informe o BR ou o CNPJ, e o pedido. Marque as que serão lançadas agora."))
+                           "Marque as que entram agora. No modo criação, informe CNPJ, "
+                           "quantidade de CT-e e valor total — o pedido é criado no SAP."))
+        criar = st.toggle(
+            "Criar o pedido no ME21N antes de lançar", value=False, disabled=ativa,
+            help="O robô cria o pedido de frete (ME21N) de cada transportadora e, em "
+                 "seguida, lança os CT-e. Sem marcar, ele só lança usando o pedido informado.")
+        colunas = ["ativo", "nome", "br", "cnpj", "pedido", "item", "quantidade", "valor"]
         if "base" not in st.session_state:
-            st.session_state.base = pd.DataFrame(
-                robo.cadastro(), columns=["ativo", "nome", "br", "cnpj", "pedido", "item"])
+            base = pd.DataFrame(robo.cadastro())
+            for c in colunas:
+                if c not in base.columns:
+                    base[c] = True if c == "ativo" else ""
+            st.session_state.base = base[colunas]
+        ordem = (["ativo", "nome", "cnpj", "quantidade", "valor", "item"] if criar
+                 else ["ativo", "nome", "br", "cnpj", "pedido", "item"])
         tabela = st.data_editor(
             st.session_state.base, num_rows="dynamic", hide_index=True, width="stretch",
-            disabled=ativa, key="tabela", column_config={
-                "ativo": st.column_config.CheckboxColumn("Lançar", default=True, width="small"),
+            disabled=ativa, key="tabela", column_order=ordem, column_config={
+                "ativo": st.column_config.CheckboxColumn(
+                    "Criar e lançar" if criar else "Lançar", default=True, width="small"),
                 "nome": st.column_config.TextColumn("Transportadora"),
                 "br": st.column_config.TextColumn("BR (código)"),
                 "cnpj": st.column_config.TextColumn("CNPJ"),
                 "pedido": st.column_config.TextColumn("Pedido"),
-                "item": st.column_config.TextColumn("Item", default="10", width="small")})
+                "item": st.column_config.TextColumn("Item", default="10", width="small"),
+                "quantidade": st.column_config.TextColumn("Qtd. CT-e", width="small"),
+                "valor": st.column_config.TextColumn("Valor total (R$)")})
         todas = [cadastro.normalizar(d) for d in tabela.to_dict("records")]
-        todas = [t for t in todas if t.nome or t.br or t.cnpj or t.pedido]
+        todas = [t for t in todas
+                 if t.nome or t.br or t.cnpj or t.pedido or t.quantidade or t.valor]
         problemas = [f"Linha {i}: {', '.join(p)}." for i, t in enumerate(todas, 1)
-                     if t.ativo and (p := cadastro.erros(t))]
+                     if t.ativo and (p := cadastro.erros(t, criar=criar))]
         for p in problemas:
             st.error(p)
 
@@ -224,8 +239,19 @@ with aba_novo:
         fim = c2.date_input("Até", fim_mes, format="DD/MM/YYYY", disabled=ativa)
         if ini > fim:
             st.error("A data inicial é maior que a final.")
+        val_ini = val_fim = hoje
+        if criar:
+            html(visual.titulo("Validade do pedido",
+                               "Início é a data do lançamento; o fim você define."))
+            v1, v2 = st.columns(2)
+            val_ini = v1.date_input("Validade de", hoje, format="DD/MM/YYYY", disabled=ativa)
+            val_fim = v2.date_input("Validade até", hoje + timedelta(days=4),
+                                    format="DD/MM/YYYY", disabled=ativa)
+            if val_ini > val_fim:
+                st.error("A validade inicial é maior que a final.")
         teste = st.toggle("Modo teste", value=True, disabled=ativa,
-                          help="Preenche o primeiro CT-e e para antes do Continuar.")
+                          help=("Preenche o pedido no ME21N e para antes de gravar." if criar
+                                else "Preenche o primeiro CT-e e para antes do Continuar."))
         with st.expander("Opções avançadas"):
             o1, o2 = st.columns(2)
             limite = o1.number_input("Máximo de CT-e (0 = todos)", 0, 5000, 0, disabled=ativa)
@@ -236,18 +262,25 @@ with aba_novo:
         st.warning("O robô está offline. Abra o robô na máquina do SAP "
                    "(baixe na aba Baixar aplicativo) para liberar o Iniciar.")
     if not teste and not ativa:
-        st.caption("Lançamento real: todos os CT-e com bolinha vermelha do período serão lançados.")
-    if st.button("Iniciar teste" if teste else "Iniciar lançamento", type="primary",
-                 icon=":material/play_arrow:", width="stretch",
-                 disabled=ativa or not online or not ativos or bool(problemas) or ini > fim):
+        st.caption("Criação e lançamento reais: o robô cria o pedido e lança os CT-e no SAP."
+                   if criar else
+                   "Lançamento real: todos os CT-e com bolinha vermelha do período serão lançados.")
+    rotulo = ("Iniciar teste" if teste else "Criar e lançar" if criar else "Iniciar lançamento")
+    if st.button(rotulo, type="primary", icon=":material/play_arrow:", width="stretch",
+                 disabled=(ativa or not online or not ativos or bool(problemas)
+                           or ini > fim or (criar and val_ini > val_fim))):
         try:
             situacao.clear()
             if (robo.painel()[1] or {}).get("estado") not in ATIVOS:  # outra pessoa pode ter iniciado
                 robo.salvar_cadastro([vars(t) for t in todas])
-                st.session_state.numero = robo.iniciar({
-                    "transportadoras": [vars(t) for t in ativos],
-                    "data_ini": ini.strftime("%d%m%Y"), "data_fim": fim.strftime("%d%m%Y"),
-                    "espera": int(espera), "limite": int(limite), "modo_teste": teste})
+                cfg = {"transportadoras": [vars(t) for t in ativos],
+                       "data_ini": ini.strftime("%d%m%Y"), "data_fim": fim.strftime("%d%m%Y"),
+                       "espera": int(espera), "limite": int(limite), "modo_teste": teste,
+                       "criar_pedido": criar}
+                if criar:
+                    cfg["data_ini_val"] = val_ini.strftime("%d%m%Y")
+                    cfg["data_fim_val"] = val_fim.strftime("%d%m%Y")
+                st.session_state.numero = robo.iniciar(cfg)
             situacao.clear()
             st.rerun()
         except ErroFila as erro:

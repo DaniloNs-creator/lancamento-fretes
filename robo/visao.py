@@ -21,6 +21,12 @@ ORIGEM = {
     "comando": (22, 92), "selecao": (8, 143), "lista": (10, 184),
     "menu_filtro": (196, 180), "filtro": (378, 180), "multi": (336, 152),
     "aba_excluir": (462, 228), "detalhe": (464, 208), "etapas": (11, 658),
+    # ME21N — criação de pedido (âncoras de UI, sem dados sensíveis)
+    "me21n": (265, 94), "matchcode": (973, 170), "iniciar_pesq": (1158, 756),
+    "idfiscal": (726, 250), "tab_dados": (740, 179), "tab_org": (900, 179),
+    "tab_classcont": (1050, 501), "tab_fatura": (788, 691), "tab_fornec": (656, 501),
+    "lbl_org": (44, 228), "lbl_inic": (44, 228), "lbl_conta": (44, 605),
+    "lbl_imposto": (458, 740), "criado": (44, 164),
 }
 _cache = {}
 
@@ -227,3 +233,32 @@ def filtro_ja_definido(img, dx, dy):
     """Ícone vermelho de "diferente de" ao lado do campo Id."""
     p = img[254 + dy:272 + dy, 287 + dx:305 + dx].astype(np.int16)
     return int(((p[..., 2] > 140) & (p[..., 1] < 70)).sum()) >= 30
+
+
+# ---------- ME21N: criação de pedido ----------
+def centro(img, nome):
+    """(cx, cy) do centro do modelo localizado na tela, ou None.
+
+    Útil para clicar numa aba ou botão onde quer que o SAP o tenha colocado
+    (as abas do pedido reorganizam conforme a tela)."""
+    d = localizar(img, nome)
+    if d is None:
+        return None
+    ox, oy = ORIGEM[nome]
+    h, w = _modelo(nome).shape
+    return ox + w // 2 + d[0], oy + h // 2 + d[1]
+
+
+def numero_pedido_criado(img):
+    """Lê o nº do pedido na barra de status depois de gravar.
+
+    A mensagem é "Pedido quadro criado sob o nº NNNNNNNNNN" e o número tem 10
+    dígitos começando em 45. Como o tamanho da mensagem varia, varremos a faixa
+    da barra de status procurando esse número. Devolve o número ou None.
+    """
+    for yc in (992, 989, 995):
+        for x0 in range(60, 1000, 4):
+            n = ler_digitos(img, x0, yc, "dig_detalhe", 10)
+            if n and len(n) == 10 and n.startswith("45"):
+                return n
+    return None

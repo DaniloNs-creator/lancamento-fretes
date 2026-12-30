@@ -11,7 +11,8 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
-from .cadastro import normalizar
+from .cadastro import erros, normalizar
+from .criador import Criador
 from .lancador import Interrompido, Lancador, TelaInesperada
 
 COLUNAS = ["hora", "transportadora", "numero", "situacao", "pedido", "item", "obs", "chave"]
@@ -75,14 +76,34 @@ class Registro:
 def rodar(pasta, tela):
     cfg = json.loads((pasta / "config.json").read_text(encoding="utf-8"))
     reg = Registro(pasta)
-    robo = Lancador(tela, reg.evento, parar=(pasta / "PARAR").exists,
+    parar = (pasta / "PARAR").exists
+    criar = cfg.get("criar_pedido", False)
+    robo = Lancador(tela, reg.evento, parar=parar,
                     modo_teste=cfg["modo_teste"], limite=cfg["limite"],
                     tempo_lancamento=cfg.get("tempo_lancamento", 180))
+    criador = Criador(tela, reg.evento, parar=parar, modo_teste=cfg["modo_teste"],
+                      tempo=cfg.get("tempo_criacao", 180))
     try:
         robo.contagem(cfg["espera"])
         for d in cfg["transportadoras"]:
             reg.alvo = normalizar(d)
-            if not robo.processar(reg.alvo, cfg["data_ini"], cfg["data_fim"]):
+            if criar:
+                reg.evento("transportadora", nome=reg.alvo.rotulo)
+                problemas = erros(reg.alvo, criar=True)
+                if problemas:
+                    reg.evento("resultado", numero="", chave="", situacao="Erro",
+                               obs="Para criar o pedido: " + "; ".join(problemas))
+                    continue
+                numero = criador.criar(reg.alvo, cfg["data_ini_val"], cfg["data_fim_val"])
+                if cfg["modo_teste"]:
+                    reg.evento("resultado", numero="", chave="", situacao="Teste",
+                               obs="Pedido preenchido no ME21N; não gravei.")
+                    continue
+                reg.alvo.pedido = numero
+                reg.evento("resultado", numero="", chave="", situacao="Pedido",
+                           obs=f"Pedido {numero} criado no ME21N.")
+            if not robo.processar(reg.alvo, cfg["data_ini"], cfg["data_fim"],
+                                  anunciar=not criar):
                 break
         reg.fim("concluido", "Concluído. Teste finalizado, nada foi lançado." if cfg["modo_teste"]
                 else f"Concluído. {robo.lancados} CT-e lançado(s).")

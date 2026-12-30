@@ -376,9 +376,10 @@ class Lancador:
             linhas = self._descer(linhas)
         return False
 
-    def processar(self, alvo, data_ini, data_fim):
+    def processar(self, alvo, data_ini, data_fim, anunciar=True):
         """Lança todos os vermelhos da transportadora. True = pode seguir para a próxima."""
-        self.evento("transportadora", nome=alvo.rotulo)
+        if anunciar:
+            self.evento("transportadora", nome=alvo.rotulo)
         self.consultar(alvo, data_ini, data_fim)
         self.filtrar_e_ordenar()
         tentados = set()

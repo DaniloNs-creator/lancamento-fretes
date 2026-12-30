@@ -1,0 +1,217 @@
+"""Criação do pedido de frete na transação ME21N, antes do lançamento do CT-e.
+
+Fluxo confirmado com o usuário (SAP PTB2, 1920x1080, maximizado, escala 100%):
+
+  ME21N > tipo FO > Org.compras BR01 / Grp.compradores BR4 / Empresa HBR >
+  Fornecedor pelo Match Code (procura pelo CNPJ em "Nº ID fiscal 1") >
+  Dados adicionais (Iníc./Fim da validade) >
+  item: categoria contábil 2, Material 720.00.275, Qtd. = nº de CT-e, Preço líq. = valor total >
+  Centro (planta) BR10 >
+  ClassCont.: Conta do Razão 33101001, Centro de custo 102300 >
+  Fatura: Cód.imposto (IVA) F4 >
+  Fornecimento: tira o flag "EM" (entrada de mercadorias) >
+  Preço líquido de novo > Gravar > lê o nº do pedido criado.
+
+Mudam por transportadora apenas CNPJ, quantidade de CT-e e valor total; as datas
+de validade vêm por execução; o resto é constante.
+
+Observação: as coordenadas vêm do vídeo de exemplo. Cada passo salva uma foto
+(evento "foto"), para afinar as posições no primeiro teste no SAP real, do mesmo
+jeito que o lançador de CT-e foi ajustado.
+"""
+from . import visao
+from .lancador import Interrompido, TelaInesperada
+
+TRANSACAO = "ME21N"
+TIPO_PEDIDO = "FO"            # FO Pedido quadro
+ORG_COMPRAS = "BR01"
+GRP_COMPRADORES = "BR4"
+EMPRESA = "HBR"
+CATEGORIA_CC = "2"           # classificação contábil = Centro de custo
+MATERIAL = "720.00.275"
+CENTRO = "BR10"              # Centro (planta) do item
+CONTA_RAZAO = "33101001"
+CENTRO_CUSTO = "102300"
+IVA = "F4"                   # Cód.imposto na aba Fatura
+
+
+class Criador:
+    def __init__(self, tela, evento, parar=lambda: False, modo_teste=False, tempo=180):
+        self.t = tela
+        self.evento = evento
+        self.parar = parar
+        self.modo_teste = modo_teste
+        self.tempo = tempo
+
+    # ---------- apoio ----------
+    def _checar_parada(self):
+        if self.parar():
+            raise Interrompido()
+
+    def log(self, msg):
+        self.evento("log", msg=msg)
+
+    def _foto(self, nome):
+        try:
+            self.evento("foto", nome=nome, img=self.t.capturar())
+        except Exception:
+            pass
+
+    def esperar(self, teste, tempo, oque, pode_parar=True):
+        fim = self.t.agora() + tempo
+        while True:
+            if pode_parar:
+                self._checar_parada()
+            r = teste(self.t.capturar())
+            if r is not None and r is not False:
+                return r
+            if self.t.agora() > fim:
+                raise TelaInesperada(f"Esperei {tempo}s e não encontrei: {oque}.")
+            self.t.dormir(0.15)
+
+    def esperar_modelo(self, nome, tempo, oque):
+        return self.esperar(lambda i: visao.localizar(i, nome), tempo, oque)
+
+    def _digitar(self, x, y, valor):
+        self._checar_parada()
+        self.t.clicar(x, y)
+        self.t.teclar("ctrl", "a")
+        self.t.escrever(valor)
+
+    def _clicar_modelo(self, nome, tempo, oque):
+        self.esperar_modelo(nome, tempo, oque)
+        c = visao.centro(self.t.capturar(), nome)
+        if c is None:
+            raise TelaInesperada(f"Não achei na tela: {oque}.")
+        self.t.clicar(*c)
+        self.t.afastar_mouse()
+
+    # ---------- fluxo ----------
+    def criar(self, alvo, data_ini_val, data_fim_val):
+        """Preenche a ME21N. Sem modo teste, grava e devolve o nº do pedido (10 dígitos);
+        em modo teste, para antes de gravar e devolve "" (nada é criado)."""
+        self.abrir()
+        self.cabecalho(alvo)
+        self.fornecedor(alvo)
+        self.datas(data_ini_val, data_fim_val)
+        self.item(alvo)
+        self.classificacao()
+        self.fatura()
+        self.fornecimento()
+        self.preco(alvo)
+        if self.modo_teste:
+            self.log(f"Modo teste: pedido da {alvo.rotulo} preenchido, não gravei.")
+            return ""
+        return self.gravar(alvo)
+
+    def abrir(self):
+        dx, dy = self.esperar_modelo("comando", 30, "a janela do SAP aberta e maximizada")
+        self.t.clicar(130 + dx, 103 + dy)
+        self.t.escrever("/n" + TRANSACAO)
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self.esperar_modelo("me21n", 40, "a tela Criar pedido (ME21N)")
+        self._foto("p01_me21n")
+        self._digitar(120, 154, TIPO_PEDIDO)        # tipo de pedido FO
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+
+    def cabecalho(self, alvo):
+        if visao.localizar(self.t.capturar(), "lbl_org") is None:
+            self._clicar_modelo("tab_org", 20, "a aba Dados organizacionais")
+        dx, dy = self.esperar_modelo("lbl_org", 20, "os campos de organização de compras")
+        self._digitar(188 + dx, 235 + dy, ORG_COMPRAS)
+        self._digitar(185 + dx, 262 + dy, GRP_COMPRADORES)
+        self._digitar(186 + dx, 289 + dy, EMPRESA)
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self._foto("p02_organizacao")
+
+    def fornecedor(self, alvo):
+        if not alvo.cnpj:
+            raise TelaInesperada("Sem CNPJ não consigo achar o fornecedor no Match Code.")
+        self.t.clicar(545, 154)                      # foca o campo Fornecedor
+        self.t.clicar(632, 154)                      # ícone do Match Code
+        self.t.afastar_mouse()
+        self.esperar_modelo("matchcode", 20, "a janela de busca do fornecedor")
+        dx, dy = self.esperar_modelo(
+            "idfiscal", 15, "a aba de busca por informações fiscais (Nº ID fiscal)")
+        self._digitar(947 + dx, 258 + dy, alvo.cnpj)
+        self._clicar_modelo("iniciar_pesq", 15, "o botão Iniciar pesquisa")
+        self.t.dormir(1.2)                           # a lista de resultados aparece
+        self._foto("p03_fornecedor")
+        self.t.clicar(900, 174, vezes=2)             # duplo clique no fornecedor achado
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self.esperar_modelo("me21n", 30, "a volta ao pedido com o fornecedor preenchido")
+
+    def datas(self, data_ini_val, data_fim_val):
+        self._clicar_modelo("tab_dados", 20, "a aba Dados adicionais")
+        dx, dy = self.esperar_modelo("lbl_inic", 20, "os campos de validade")
+        self._digitar(212 + dx, 235 + dy, data_ini_val)
+        self._digitar(212 + dx, 262 + dy, data_fim_val)
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self._foto("p04_datas")
+
+    def item(self, alvo):
+        # Grid do item na aba Dados adicionais (cabeçalho expandido): primeira linha.
+        self._digitar(130, 480, CATEGORIA_CC)        # coluna C (classif. contábil = 2)
+        self._digitar(360, 480, MATERIAL)            # Material
+        self._digitar(735, 480, alvo.quantidade)     # Qtd.pedido
+        self._digitar(990, 480, alvo.valor)          # Preço líq. (valor total; o SAP recalcula)
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self._foto("p05_item")
+        # O SAP pede o Centro (planta) do item; o cursor já fica no campo.
+        self.t.escrever(CENTRO)
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self._foto("p06_centro")
+
+    def classificacao(self):
+        self._clicar_modelo("tab_classcont", 25, "a aba ClassCont. (classificação contábil)")
+        dx, dy = self.esperar_modelo("lbl_conta", 20, "os campos da classificação contábil")
+        self._digitar(210 + dx, 613 + dy, CONTA_RAZAO)      # Conta do Razão
+        self._digitar(210 + dx, 667 + dy, CENTRO_CUSTO)     # Centro custo
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self._foto("p07_classcont")
+
+    def fatura(self):
+        self._clicar_modelo("tab_fatura", 25, "a aba Fatura")
+        dx, dy = self.esperar_modelo("lbl_imposto", 20, "o campo Cód.imposto (IVA)")
+        self._digitar(595 + dx, 748 + dy, IVA)
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self._foto("p08_fatura")
+
+    def fornecimento(self):
+        self._clicar_modelo("tab_fornec", 25, "a aba Fornecimento")
+        dx, dy = self.esperar_modelo("tab_fornec", 10, "a aba Fornecimento aberta")
+        self.t.clicar(716 + dx, 558 + dy)            # desmarca o "EM" (entrada de mercadorias)
+        self.t.afastar_mouse()
+        self._foto("p09_fornecimento")
+
+    def preco(self, alvo):
+        # Cabeçalho recolhido nesta altura: grid do item na linha de cima.
+        self._digitar(615, 237, alvo.valor)          # Preço líq. de novo
+        self.t.teclar("enter")
+        self.t.afastar_mouse()
+        self._foto("p10_preco")
+
+    def gravar(self, alvo):
+        self._checar_parada()
+        self.t.teclar("ctrl", "s")                   # Gravar
+        self.t.afastar_mouse()
+        try:
+            numero = self.esperar(visao.numero_pedido_criado, self.tempo,
+                                  "a confirmação do pedido criado", pode_parar=False)
+        except TelaInesperada:
+            self._foto("erro_sem_numero")
+            raise TelaInesperada(
+                f"Gravei o pedido da {alvo.rotulo}, mas não consegui ler o número na "
+                "barra de status. Confira no SAP antes de seguir.")
+        self._foto("p11_criado")
+        self.log(f"Pedido {numero} criado para {alvo.rotulo}.")
+        return numero
